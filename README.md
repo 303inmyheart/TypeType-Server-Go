@@ -6,10 +6,11 @@
 
 You want to know the current position of TypeType about AI ? Go check [this](https://github.com/TypeType-Video/TypeType/blob/dev/AI_TRANSPARENCY.md).
 
-> [!WARNING]
-> This server is experimental. It is not part of any TypeType release yet and must not run a real instance.
-> The plan is for it to replace [TypeType-Server](https://github.com/TypeType-Video/TypeType-Server) completely
-> once it matches it everywhere.
+> [!NOTE]
+> This server is in beta. New TypeType installs use it by default, and it will replace
+> [TypeType-Server](https://github.com/TypeType-Video/TypeType-Server) completely.
+> If your instance still runs the Kotlin server, I recommend starting the migration now:
+> [switch to the Go server](https://typetype-video.github.io/Docs-TypeType/self-hosting/go-server#install).
 
 TypeType-Server-Go is a Go port of the Kotlin/Ktor server behind TypeType. It serves the same HTTP API, routes, and
 JSON, reads the same environment variables, and uses the same PostgreSQL schema and Dragonfly keys, so the web, Android
