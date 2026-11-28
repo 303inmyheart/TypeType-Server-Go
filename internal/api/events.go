@@ -143,26 +143,12 @@ func (s *Server) eventRoutes(rt *Router) {
 
 func (s *Server) serverEvents(w http.ResponseWriter, r *http.Request) {
 	ch, hello, ok := s.notices.subscribe()
-	h := w.Header()
-	h.Set("Cache-Control", "no-cache")
-	h.Set("X-Accel-Buffering", "no")
-	h.Set("Content-Type", "text/event-stream")
-	w.WriteHeader(http.StatusOK)
+	stream := openEventStream(w)
 	if !ok {
 		return
 	}
 	defer s.notices.unsubscribe(ch)
-	flusher, _ := w.(http.Flusher)
-	write := func(name string, data []byte) bool {
-		if _, err := w.Write([]byte("event: " + name + "\ndata: " + string(data) + "\n\n")); err != nil {
-			return false
-		}
-		if flusher != nil {
-			flusher.Flush()
-		}
-		return true
-	}
-	if !write("hello", hello) {
+	if !stream.send("hello", hello) {
 		return
 	}
 	beat := time.NewTicker(15 * time.Second)
@@ -172,15 +158,12 @@ func (s *Server) serverEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case e, open := <-ch:
-			if !open || !write(e.name, e.data) {
+			if !open || !stream.send(e.name, e.data) {
 				return
 			}
 		case <-beat.C:
-			if _, err := w.Write([]byte(": keep-alive\n\n")); err != nil {
+			if !stream.beat() {
 				return
-			}
-			if flusher != nil {
-				flusher.Flush()
 			}
 		}
 	}
