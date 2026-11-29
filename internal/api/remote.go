@@ -9,9 +9,6 @@ import (
 	"time"
 )
 
-// remoteHub links the TVs of an account to its phones: a TV keeps a command stream open and posts its state, a phone
-// lists the TVs of the same account, sends them commands and follows the state of one. Nothing is stored: a TV is
-// listed while its stream is open.
 type remoteHub struct {
 	mu      sync.Mutex
 	tvs     map[string]map[string]*remoteTV // account -> device id -> TV
@@ -30,7 +27,6 @@ type remoteTV struct {
 	sent     int
 }
 
-// remoteState is what a TV says about itself; the server only checks sizes.
 type remoteState struct {
 	DeviceID   string       `json:"deviceId"`
 	Name       string       `json:"name"`
@@ -49,7 +45,6 @@ type remoteVideo struct {
 	Thumbnail string `json:"thumbnail"`
 }
 
-// remoteCommand is what a phone asks; kinds and fields are checked before a TV sees them.
 type remoteCommand struct {
 	Kind       string `json:"kind"`
 	PositionMs *int64 `json:"positionMs,omitempty"`
@@ -84,7 +79,6 @@ func cleanName(name string) string {
 	return name
 }
 
-// valid trims a command and says whether a TV may receive it.
 func (c *remoteCommand) valid() bool {
 	switch c.Kind {
 	case "play", "pause", "wake":
@@ -106,8 +100,6 @@ func (c *remoteCommand) valid() bool {
 	return false
 }
 
-// connect opens the command stream of a TV, replacing an older stream of the same device. It returns the stream, a
-// generation to close it with, and false when the account already has too many TVs.
 func (h *remoteHub) connect(account, deviceID, name string) (<-chan []byte, uint64, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -136,7 +128,6 @@ func (h *remoteHub) connect(account, deviceID, name string) (<-chan []byte, uint
 	return tv.commands, tv.gen, true
 }
 
-// disconnect removes the TV if the stream closing is still its current one, and tells its watchers it is gone.
 func (h *remoteHub) disconnect(account, deviceID string, gen uint64) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -156,7 +147,6 @@ func (h *remoteHub) disconnect(account, deviceID string, gen uint64) {
 	}
 }
 
-// publish stores the state a TV posted and passes it to the phones following it. False when the TV is not connected.
 func (h *remoteHub) publish(account string, st remoteState) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -201,7 +191,6 @@ func (h *remoteHub) emitLocked(tv *remoteTV) {
 	}
 }
 
-// list returns the TVs of an account, in name order.
 func (h *remoteHub) list(account string) []remoteState {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -226,7 +215,6 @@ const (
 	sendTooFast
 )
 
-// send passes a command to a TV of the same account, at most perSec a second for each TV.
 func (h *remoteHub) send(account, deviceID string, c remoteCommand) sendResult {
 	b, _ := json.Marshal(c)
 	h.mu.Lock()
@@ -251,7 +239,6 @@ func (h *remoteHub) send(account, deviceID string, c remoteCommand) sendResult {
 	}
 }
 
-// watch follows the state of one TV: the current state comes first, then every change, then "gone".
 func (h *remoteHub) watch(account, deviceID string) (chan serverEvent, []byte, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -265,7 +252,6 @@ func (h *remoteHub) watch(account, deviceID string) (chan serverEvent, []byte, b
 	return ch, b, true
 }
 
-// shutdown ends every TV stream and tells every phone its TV is gone, so the HTTP server can stop.
 func (h *remoteHub) shutdown() {
 	h.mu.Lock()
 	defer h.mu.Unlock()

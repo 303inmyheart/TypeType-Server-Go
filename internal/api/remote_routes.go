@@ -17,7 +17,6 @@ func (s *Server) remoteRoutes(rt *Router) {
 	rt.Handle("GET", "/remote/devices/{deviceId}/events", s.authed(s.remoteWatch))
 }
 
-// remoteTVCommands is the stream a TV keeps open: it is listed while the stream lives and reads its commands from it.
 func (s *Server) remoteTVCommands(w http.ResponseWriter, r *http.Request, user string) {
 	device := r.URL.Query().Get("deviceId")
 	if !remoteDeviceID.MatchString(device) {
@@ -87,7 +86,6 @@ func (s *Server) remoteCommand(w http.ResponseWriter, r *http.Request, user stri
 	}
 }
 
-// remoteWatch follows one TV for a phone: its state now, every change, then "gone" when the TV leaves.
 func (s *Server) remoteWatch(w http.ResponseWriter, r *http.Request, user string) {
 	device := r.PathValue("deviceId")
 	ch, first, ok := s.remote.watch(user, device)
