@@ -62,7 +62,7 @@ type remoteCommand struct {
 
 var (
 	remoteDeviceID = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
-	remoteKeys     = map[string]bool{"up": true, "down": true, "left": true, "right": true, "ok": true, "back": true, "home": true}
+	remoteKeys     = map[string]bool{"up": true, "down": true, "left": true, "right": true, "ok": true, "back": true, "home": true, "volume_up": true, "volume_down": true, "mute": true}
 	remoteScreens  = map[string]bool{"home": true, "browse": true, "search": true, "detail": true, "player": true, "settings": true, "screensaver": true}
 )
 

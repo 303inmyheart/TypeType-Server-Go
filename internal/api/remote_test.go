@@ -68,7 +68,7 @@ func TestRemoteCommandsAreChecked(t *testing.T) {
 	pos, back, far := int64(3000), int64(-10000), int64(10_000_000)
 	ok := []remoteCommand{
 		{Kind: "play"}, {Kind: "pause"}, {Kind: "wake"}, {Kind: "seek", PositionMs: &pos}, {Kind: "skip", SkipMs: &back},
-		{Kind: "open", URL: "https://www.youtube.com/watch?v=x"}, {Kind: "key", Key: "ok"}, {Kind: "text", Text: "lofi"},
+		{Kind: "open", URL: "https://www.youtube.com/watch?v=x"}, {Kind: "key", Key: "ok"}, {Kind: "key", Key: "volume_up"}, {Kind: "key", Key: "mute"}, {Kind: "text", Text: "lofi"},
 		{Kind: "rename", Name: "  Bedroom   TV "},
 	}
 	for _, c := range ok {
