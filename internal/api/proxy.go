@@ -94,8 +94,8 @@ func publicOnly(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-func newProxyClient() *http.Client {
-	tr := &http.Transport{
+func newProxyClient(youtubeProxy string) *http.Client {
+	direct := &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: publicOnly}).DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConnsPerHost:   64,
@@ -103,7 +103,7 @@ func newProxyClient() *http.Client {
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
 	}
-	return &http.Client{Transport: tr, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	return &http.Client{Transport: withYoutubeEgress(direct, youtubeProxy), CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 5 {
 			return errors.New("too many redirects")
 		}
