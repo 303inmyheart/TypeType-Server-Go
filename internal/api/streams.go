@@ -238,7 +238,8 @@ func sabrStreams(id string, in *sabr.Info) ([]videoStream, []audioStream) {
 			}
 			v := videoStream{MimeType: container, Format: formatName(container), Resolution: res, Codec: codec(f.MimeType),
 				IsVideoOnly: true, Itag: f.Itag, Width: max(f.Width, 0), Height: max(f.Height, 0), DeliveryMethod: "sabr",
-				ManifestURL: strp(manifest), SabrSessionURL: strp("/sabr/session/" + id + "?videoItag=" + strconv.Itoa(f.Itag))}
+				ContentLength: f.Size.Int(),
+				ManifestURL:   strp(manifest), SabrSessionURL: strp("/sabr/session/" + id + "?videoItag=" + strconv.Itoa(f.Itag))}
 			if f.Bitrate > 0 {
 				b := f.Bitrate
 				v.Bitrate = &b
@@ -254,7 +255,8 @@ func sabrStreams(id string, in *sabr.Info) ([]videoStream, []audioStream) {
 			}
 			_, sub, _ := strings.Cut(container, "/")
 			a := audioStream{MimeType: container, Format: strings.ToUpper(sub), Codec: codec(f.MimeType), Itag: f.Itag,
-				AudioTrackID: f.AudioTrackID(), IsOriginal: f.IsOriginal(), DeliveryMethod: "sabr", ManifestURL: strp(manifest)}
+				AudioTrackID: f.AudioTrackID(), IsOriginal: f.IsOriginal(), DeliveryMethod: "sabr", ManifestURL: strp(manifest),
+				ContentLength: f.Size.Int()}
 			session := "/sabr/session/" + id + "?audioItag=" + strconv.Itoa(f.Itag)
 			if track != "" {
 				session += "&audioTrackId=" + url.QueryEscape(track)

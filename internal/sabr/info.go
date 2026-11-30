@@ -29,6 +29,7 @@ type Format struct {
 	QualityLabel string `json:"qualityLabel"`
 	AudioQuality string `json:"audioQuality"`
 	DurationMs   flex   `json:"approxDurationMs"`
+	Size         flex   `json:"contentLength"`
 	AudioTrack   *struct {
 		ID           string `json:"id"`
 		DisplayName  string `json:"displayName"`
