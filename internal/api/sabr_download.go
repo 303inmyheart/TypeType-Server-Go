@@ -103,8 +103,9 @@ func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format,
 		seg, ok := ss.Media(ctx, t.f.Itag, t.next, 10*time.Second)
 		if !ok && ctx.Err() == nil {
 			// The times of segments not fetched yet are estimates, so a part can ask for one that begins before its
-			// session started: seeking to that estimate makes YouTube send the segment holding it.
-			ss.SeekTo(t.times[t.next-1].StartMs, len(formats) == 1)
+			// session started, and the estimate itself can fall in the next segment: seeking two segments earlier
+			// makes YouTube send it.
+			ss.SeekTo(t.times[max(t.next-3, 0)].StartMs, len(formats) == 1)
 			seg, ok = ss.Media(ctx, t.f.Itag, t.next, 20*time.Second)
 		}
 		if !ok {
