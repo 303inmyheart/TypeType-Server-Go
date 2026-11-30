@@ -120,7 +120,7 @@ func (s *Server) loadVoice(ctx context.Context, videoID string) []byte {
 		out = append(out, data...)
 		return nil
 	}
-	if err := downloadSabr(dctx, ss, []*sabr.Format{audio}, 0, 1, emit); err != nil || len(out) == 0 {
+	if err := downloadSabr(dctx, ss, []*sabr.Format{audio}, 0, 1, 0, emit); err != nil || len(out) == 0 {
 		return nil
 	}
 	s.Cache.Set(ctx, key, base64.StdEncoding.EncodeToString(out), 24*time.Hour)
