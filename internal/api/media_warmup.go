@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"io"
 	"regexp"
@@ -387,57 +386,4 @@ func (w *warmup) dashStart(ctx context.Context, t *mediaTarget, m warmMedia) boo
 	full := append(header, rest...)
 	w.cache.put(t.URL, &startEntry{bytes: full, total: total, ctype: r.ctype, complete: total == int64(len(full))})
 	return true
-}
-
-// sidxSegments is Mp4SegmentIndex.segments: the byte ranges a sidx box at indexStart lists.
-func sidxSegments(h []byte, indexStart int64) [][2]int64 {
-	if indexStart < 0 || indexStart+8 > int64(len(h)) {
-		return nil
-	}
-	b := h[indexStart:]
-	size := int64(binary.BigEndian.Uint32(b))
-	if string(b[4:8]) != "sidx" || size < 8 || indexStart+size > int64(len(h)) {
-		return nil
-	}
-	p := 8
-	need := func(n int) bool { return p+n <= len(b) }
-	if !need(12) {
-		return nil
-	}
-	version := b[p]
-	p += 12
-	var first int64
-	if version == 0 {
-		if !need(8) {
-			return nil
-		}
-		first = int64(binary.BigEndian.Uint32(b[p+4:]))
-		p += 8
-	} else {
-		if !need(16) {
-			return nil
-		}
-		first = int64(binary.BigEndian.Uint64(b[p+8:]))
-		p += 16
-	}
-	if !need(4) {
-		return nil
-	}
-	count := int(binary.BigEndian.Uint16(b[p+2:]))
-	p += 4
-	if count == 0 || first < 0 || len(b)-p < count*12 {
-		return nil
-	}
-	start := indexStart + size + first
-	out := make([][2]int64, 0, count)
-	for range count {
-		ref := int32(binary.BigEndian.Uint32(b[p:]))
-		if ref <= 0 {
-			return nil
-		}
-		out = append(out, [2]int64{start, start + int64(ref) - 1})
-		start += int64(ref)
-		p += 12
-	}
-	return out
 }
