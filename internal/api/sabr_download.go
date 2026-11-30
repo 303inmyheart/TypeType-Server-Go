@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -104,7 +105,9 @@ func downloadSabr(ctx context.Context, ss *sabr.Session, formats []*sabr.Format,
 			if kind, msg := ss.Failure(); kind != "" {
 				return errors.New("SABR download failed: " + msg)
 			}
-			return errors.New("SABR download stalled without receiving media")
+			st := ss.TrackState(t.f.Itag)
+			return fmt.Errorf("SABR download stalled without receiving media: itag %d wants segment %d of %d (part ends before %d), session has up to %d, buffered to %d ms",
+				t.f.Itag, t.next, t.size, t.end, st.MaxSegment, st.BufferedEndMs)
 		}
 		err := emit(frameMedia, t.f.Itag, t.next, seg.Data())
 		seg.Release()
