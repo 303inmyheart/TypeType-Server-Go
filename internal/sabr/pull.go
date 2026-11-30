@@ -114,3 +114,57 @@ func (s *Session) Complete() bool {
 	}
 	return true
 }
+
+// FirstFrom waits until the session holds the first segment of itag starting at or after ms, and returns its sequence.
+// The segment before it must be held too and start before ms, so a segment the estimates misplaced is never skipped.
+// Past the last segment it returns the sequence after the last one.
+func (s *Session) FirstFrom(ctx context.Context, itag int, ms int64, timeout time.Duration) (int, bool) {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	for {
+		s.mu.Lock()
+		t := s.trackFor(itag)
+		if t == nil {
+			s.mu.Unlock()
+			return 0, false
+		}
+		if seq, ok := t.firstFrom(ms); ok {
+			s.mu.Unlock()
+			return seq, true
+		}
+		ch := s.changed
+		failed := s.failKind != ""
+		s.mu.Unlock()
+		if failed {
+			return 0, false
+		}
+		s.poke()
+		select {
+		case <-ch:
+		case <-deadline.C:
+			return 0, false
+		case <-ctx.Done():
+			return 0, false
+		}
+	}
+}
+
+func (t *track) firstFrom(ms int64) (int, bool) {
+	best := 0
+	for k, sg := range t.segs {
+		if sg.done && sg.StartMs >= ms && (best == 0 || k < best) {
+			best = k
+		}
+	}
+	if best == 1 {
+		return 1, true
+	}
+	if best > 1 {
+		prev := t.segs[best-1]
+		return best, prev != nil && prev.done && prev.StartMs < ms
+	}
+	if last := t.segs[t.endSeq]; t.endSeq > 0 && last != nil && last.done && last.StartMs < ms {
+		return t.endSeq + 1, true
+	}
+	return 0, false
+}

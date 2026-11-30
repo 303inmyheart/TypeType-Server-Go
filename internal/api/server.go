@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 	"typetype.dev/server/internal/bilibili"
 	"typetype.dev/server/internal/niconico"
@@ -32,36 +33,37 @@ const instanceCacheControl = "no-store, no-cache, must-revalidate, max-age=0"
 
 // Server holds what the handlers share. Each route family lives in its own file and registers itself in routes.
 type Server struct {
-	Cfg         *config.Config
-	DB          *pgxpool.Pool
-	Cache       *cache.Cache
-	Log         *slog.Logger
-	Admin       *store.Admin
-	Auth        *auth.Service
-	Sabr        *sabr.Store
-	YT          *youtube.Client
-	sponsor     *sponsorBlock
-	proxyClient *http.Client
-	notices     *noticeHub
-	remote      *remoteHub
-	activity    *activity
-	feeds       *feeds
-	warm        *warmup
-	mirrorWatch *mirrorWatch
-	homeWarm    *homeWarm
-	acceptance  *acceptance
-	recs        *recPools
-	rec         *recRelay
-	subs        *subtitles
-	deArrow     *dearrow
-	bili        *bilibili.Client
-	nico        *niconico.Client
-	links       *shortLinks
-	emoji       *openMoji
-	twitch      *twitch
-	dl          *downloader
-	features    features
-	zones       zones
+	downloadRenewals sync.Map
+	Cfg              *config.Config
+	DB               *pgxpool.Pool
+	Cache            *cache.Cache
+	Log              *slog.Logger
+	Admin            *store.Admin
+	Auth             *auth.Service
+	Sabr             *sabr.Store
+	YT               *youtube.Client
+	sponsor          *sponsorBlock
+	proxyClient      *http.Client
+	notices          *noticeHub
+	remote           *remoteHub
+	activity         *activity
+	feeds            *feeds
+	warm             *warmup
+	mirrorWatch      *mirrorWatch
+	homeWarm         *homeWarm
+	acceptance       *acceptance
+	recs             *recPools
+	rec              *recRelay
+	subs             *subtitles
+	deArrow          *dearrow
+	bili             *bilibili.Client
+	nico             *niconico.Client
+	links            *shortLinks
+	emoji            *openMoji
+	twitch           *twitch
+	dl               *downloader
+	features         features
+	zones            zones
 }
 
 type zones struct {
