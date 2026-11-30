@@ -238,17 +238,32 @@ func (t *Token) Info(ctx context.Context, videoID string) (*Info, error) {
 	}
 }
 
-// Reload answers the playback params YouTube asked for in a reload part with a fresh session.
+// Reload answers the playback params YouTube asked for in a reload part with a fresh session. When the reload is
+// refused the cached session is dropped: YouTube asked for a reload because it is stale, and keeping it would send
+// every next playback of the video into the same reload.
 func (t *Token) Reload(ctx context.Context, videoID, params string) (*Info, error) {
 	in, err := t.fetch(ctx, videoID, params)
-	if err == nil {
-		t.mu.Lock()
-		c := &infoCall{done: make(chan struct{}), info: in}
-		close(c.done)
-		t.cache[videoID] = c
-		t.mu.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if err != nil {
+		if c := t.cache[videoID]; c != nil && isDone(c) {
+			delete(t.cache, videoID)
+		}
+		return nil, err
 	}
-	return in, err
+	c := &infoCall{done: make(chan struct{}), info: in}
+	close(c.done)
+	t.cache[videoID] = c
+	return in, nil
+}
+
+func isDone(c *infoCall) bool {
+	select {
+	case <-c.done:
+		return true
+	default:
+		return false
+	}
 }
 
 func (t *Token) fetch(ctx context.Context, videoID, reload string) (*Info, error) {
