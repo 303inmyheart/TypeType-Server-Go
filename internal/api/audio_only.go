@@ -142,8 +142,11 @@ func pickAudio(resp *streamResponse, preferOriginal bool, locale string, keep fu
 }
 
 type audioSourceEntry struct {
-	Path string `json:"path"`
-	Mime string `json:"mime"`
+	Path       string `json:"path"`
+	Mime       string `json:"mime"`
+	InitEnd    int64  `json:"initEnd,omitempty"`
+	IndexStart int64  `json:"indexStart,omitempty"`
+	IndexEnd   int64  `json:"indexEnd,omitempty"`
 }
 
 // typedWriter answers with the track's own type, as Kotlin's contentTypeOverride does: providers serve audio as
@@ -214,7 +217,12 @@ func (s *Server) audioOnly(w http.ResponseWriter, r *http.Request) {
 		// NicoNico audio is an HLS rendition behind its media handle, which rewrites keys and segments itself.
 		out.Kind, out.MimeType, out.Src = "hls", hlsMime, a.URL
 	default:
-		src, _ := json.Marshal(audioSourceEntry{Path: a.URL, Mime: a.MimeType})
+		entry := audioSourceEntry{Path: a.URL, Mime: a.MimeType}
+		segmented := bilibiliHost(raw) && a.InitEnd > 0 && a.IndexEnd > a.IndexStart && a.IndexStart > a.InitEnd
+		if segmented {
+			entry.InitEnd, entry.IndexStart, entry.IndexEnd = a.InitEnd, a.IndexStart, a.IndexEnd
+		}
+		src, _ := json.Marshal(entry)
 		if err := s.Cache.Set(r.Context(), sourceKey(token), string(src), audioTokenTTL); err != nil {
 			httpx.Error(w, r, http.StatusServiceUnavailable, "No audio-only stream is available", "no_playable_streams")
 			return
@@ -223,6 +231,10 @@ func (s *Server) audioOnly(w http.ResponseWriter, r *http.Request) {
 		out.Src = "/streams/audio-only/source?token=" + url.QueryEscape(token)
 		if a.ContentLength > 0 {
 			out.ContentLength = &a.ContentLength
+		}
+		if segmented {
+			out.Kind, out.MimeType, out.ContentLength = "hls", hlsMime, nil
+			out.Src = "/streams/audio-only/hls?token=" + url.QueryEscape(token)
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")

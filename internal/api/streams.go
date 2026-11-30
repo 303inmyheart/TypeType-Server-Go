@@ -149,6 +149,7 @@ func (s *Server) streamRoutes(rt *Router) {
 	rt.Handle("GET", "/streams/youtube/sabr/bootstrap", s.youtubeBootstrap)
 	rt.Handle("GET", "/streams/audio-only", s.audioOnly)
 	rt.Handle("GET", "/streams/audio-only/source", s.audioSource)
+	rt.Handle("GET", "/streams/audio-only/hls", s.audioHLS)
 	rt.Handle("HEAD", "/streams/audio-only/source", s.audioSource)
 	s.sabrManifestRoutes(rt)
 	s.sabrSessionRoutes(rt)
