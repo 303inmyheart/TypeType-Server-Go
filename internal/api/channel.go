@@ -80,7 +80,7 @@ func (s *Server) channelPageSorted(w http.ResponseWriter, r *http.Request, raw, 
 			if !ok {
 				return
 			}
-			s.writeChannel(w, r, user, ch)
+			s.writeChannel(w, r, user, ch, raw, sort)
 			return
 		}
 		if l := strings.ToLower(raw); strings.Contains(l, "nicovideo.jp/") {
@@ -88,7 +88,7 @@ func (s *Server) channelPageSorted(w http.ResponseWriter, r *http.Request, raw, 
 			if !ok {
 				return
 			}
-			s.writeChannel(w, r, user, ch)
+			s.writeChannel(w, r, user, ch, raw, sort)
 			return
 		}
 		ch, f := s.cachedYoutubeChannel(r.Context(), raw, page, sort)
@@ -100,11 +100,13 @@ func (s *Server) channelPageSorted(w http.ResponseWriter, r *http.Request, raw, 
 			httpx.Error(w, r, f.Status, f.Message, f.Code)
 			return
 		}
-		s.writeChannel(w, r, user, ch)
+		s.writeChannel(w, r, user, ch, raw, sort)
 	}
 }
 
-func (s *Server) writeChannel(w http.ResponseWriter, r *http.Request, user string, ch *youtube.Channel) {
+// writeChannel works on a copy: the channel may come from the shared public cache.
+func (s *Server) writeChannel(w http.ResponseWriter, r *http.Request, user string, cached *youtube.Channel, raw, sort string) {
+	ch := *cached
 	if user != "" {
 		if blocked, err := s.blockedFilter(r, user); err == nil {
 			kept := make([]youtube.VideoItem, 0, len(ch.Videos))
@@ -115,6 +117,7 @@ func (s *Server) writeChannel(w http.ResponseWriter, r *http.Request, user strin
 			}
 			ch.Videos = kept
 		}
+		ch = s.focusFor(r.Context(), user).limitChannel(ch, raw, newestFirst(sort))
 	}
 	httpx.JSON(w, http.StatusOK, ch)
 }

@@ -21,6 +21,11 @@ type Channel struct {
 	Verification    *string     `json:"verification"`
 	HasCourses      bool        `json:"hasCourses"`
 	ID              string      `json:"-"`
+	// Set per user by Focus, never cached.
+	FocusArchiveDays   *int    `json:"focusArchiveDays,omitempty"`
+	FocusBlocked       bool    `json:"focusBlocked,omitempty"`
+	FocusStudyUnlockAt *int64  `json:"focusStudyUnlockAt,omitempty"`
+	FocusBlockCode     *string `json:"focusBlockCode,omitempty"`
 }
 
 var tabParams = map[string]string{
