@@ -64,7 +64,7 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		DefaultService:                            0,
-		DefaultQuality:                            "1080p",
+		DefaultQuality:                            "auto",
 		DefaultPlaybackSpeed:                      1.0,
 		HoldPlaybackSpeed:                         2.0,
 		DefaultLandingPage:                        "home",

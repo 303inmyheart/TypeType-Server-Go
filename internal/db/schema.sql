@@ -238,7 +238,7 @@ CREATE TABLE IF NOT EXISTS favorites (
 CREATE TABLE IF NOT EXISTS settings (
     user_id TEXT NOT NULL,
     default_service INT NOT NULL DEFAULT 0,
-    default_quality TEXT NOT NULL DEFAULT '1080p',
+    default_quality TEXT NOT NULL DEFAULT 'auto',
     default_playback_speed DOUBLE PRECISION NOT NULL DEFAULT 1.0,
     hold_playback_speed DOUBLE PRECISION NOT NULL DEFAULT 2.0,
     default_landing_page TEXT NOT NULL DEFAULT 'home',

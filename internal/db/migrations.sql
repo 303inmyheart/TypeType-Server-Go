@@ -661,3 +661,13 @@ ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS encrypted_pending_confirm
 ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS refresh_checked_at BIGINT NOT NULL DEFAULT 0;
 --
 ALTER TABLE bilibili_sessions ADD COLUMN IF NOT EXISTS refresh_claimed_until BIGINT NOT NULL DEFAULT 0;
+--
+-- Accounts made before Auto became the default quality keep 1080p. Checking the column default makes this run once:
+-- the next statement sets it to auto, and a fresh base is created with auto already.
+INSERT INTO settings (user_id, default_quality)
+SELECT u.id, '1080p' FROM users u
+WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.user_id = u.id)
+  AND (SELECT column_default FROM information_schema.columns
+       WHERE table_name = 'settings' AND column_name = 'default_quality') = '''1080p''::text';
+--
+ALTER TABLE settings ALTER COLUMN default_quality SET DEFAULT 'auto';
