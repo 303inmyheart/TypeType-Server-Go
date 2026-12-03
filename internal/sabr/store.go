@@ -84,7 +84,7 @@ func (st *Store) Create(info *Info, videoID, userID string, video, audio *Format
 	over := len(st.sessions) - st.maxSessions
 	st.mu.Unlock()
 	if over > 0 {
-		st.evictOldest(over, s.ID)
+		st.evictOldest(over, over-st.maxSessions, s.ID)
 	}
 	go s.run(ctx)
 	return s
@@ -167,7 +167,12 @@ func (st *Store) TakePrewarmed(key string) (*Session, int64) {
 	return s, p.start
 }
 
-func (st *Store) evictOldest(n int, keep string) {
+// activeUse is how recently a client must have asked a session something for it to count as playing. A client on
+// a slow link asks every few seconds; releasing its session forces a fresh one and a visible cut in playback.
+const activeUse = 30 * time.Second
+
+// evictOldest releases up to n sessions nobody plays, untaken prepared ones first; it releases must of them anyway.
+func (st *Store) evictOldest(n, must int, keep string) {
 	st.mu.Lock()
 	all := make([]*Session, 0, len(st.sessions))
 	for _, s := range st.sessions {
@@ -175,10 +180,32 @@ func (st *Store) evictOldest(n int, keep string) {
 			all = append(all, s)
 		}
 	}
+	prepared := map[string]bool{}
+	for _, p := range st.prewarm {
+		prepared[p.id] = true
+	}
 	st.mu.Unlock()
-	sort.Slice(all, func(i, j int) bool { return lastUsed(all[i]).Before(lastUsed(all[j])) })
-	for i := 0; i < n && i < len(all); i++ {
-		st.Release(all[i])
+	used := make(map[*Session]time.Time, len(all))
+	for _, s := range all {
+		used[s] = lastUsed(s)
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if prepared[all[i].ID] != prepared[all[j].ID] {
+			return prepared[all[i].ID]
+		}
+		return used[all[i]].Before(used[all[j]])
+	})
+	for _, s := range all {
+		if n <= 0 && must <= 0 {
+			break
+		}
+		spare := prepared[s.ID] || time.Since(used[s]) >= activeUse
+		if !spare && must <= 0 {
+			continue
+		}
+		st.Release(s)
+		n--
+		must--
 	}
 }
 
