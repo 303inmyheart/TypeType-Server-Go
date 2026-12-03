@@ -16,6 +16,7 @@ type fakeGluetun struct {
 	mu    sync.Mutex
 	calls []string
 	known map[string]bool
+	down  bool
 }
 
 func (g *fakeGluetun) handler(w http.ResponseWriter, r *http.Request) {
@@ -24,6 +25,14 @@ func (g *fakeGluetun) handler(w http.ResponseWriter, r *http.Request) {
 	defer g.mu.Unlock()
 	if r.Header.Get("X-API-Key") != "k" {
 		w.WriteHeader(401)
+		return
+	}
+	if r.Method == http.MethodGet {
+		ip := "203.0.113.7"
+		if g.down {
+			ip = ""
+		}
+		_, _ = io.WriteString(w, `{"status":"running","public_ip":"`+ip+`"}`)
 		return
 	}
 	g.calls = append(g.calls, r.URL.Path+" "+string(b))
@@ -71,6 +80,29 @@ func TestRotationReturnsToLastAccepted(t *testing.T) {
 func TestRotationRandomReconnectWithoutNames(t *testing.T) {
 	e, g := testRotation(t, nil, nil, func(string) bool { return true })
 	if !e.rotate(context.Background(), "test", "v") || len(g.calls) != 2 || !strings.Contains(g.calls[0], "stopped") {
+		t.Fatalf("calls %v", g.calls)
+	}
+}
+
+func TestRotationStopsWhenTunnelStaysDown(t *testing.T) {
+	e, g := testRotation(t, nil, nil, func(string) bool { return true })
+	g.down = true
+	if e.rotate(context.Background(), "test", "v") || len(g.calls) != 2 {
+		t.Fatalf("restarted a tunnel that never came back: %v", g.calls)
+	}
+}
+
+func TestRotationWaitsForTheTunnel(t *testing.T) {
+	e, g := testRotation(t, nil, nil, func(string) bool { return true })
+	g.down = true
+	e.wait, e.poll = time.Second, 10*time.Millisecond
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		g.mu.Lock()
+		g.down = false
+		g.mu.Unlock()
+	}()
+	if !e.rotate(context.Background(), "test", "v") || len(g.calls) != 2 {
 		t.Fatalf("calls %v", g.calls)
 	}
 }

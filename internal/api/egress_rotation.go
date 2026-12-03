@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand/v2"
 	"net/http"
 	"os"
@@ -13,7 +14,9 @@ import (
 // egressRotation is GluetunEgressRotation: YouTube rates each exit IP, so once it refuses the current one the egress
 // moves to another VPN server through the gluetun control server, at most once per ten minutes since every viewer
 // shares the exit. A new exit stays only when a token session minted on it is accepted; with named servers the
-// rotation skips those refused within the hour and goes back to the last accepted one when none passes.
+// rotation skips those refused within the hour and goes back to the last accepted one when none passes. Each move waits
+// until gluetun reports the tunnel running with a public IP, and a tunnel that does not come back ends the rotation:
+// restarting it again while it reconnects left the exit with no tunnel at all.
 type egressRotation struct {
 	s         *Server
 	url, key  string
@@ -27,6 +30,8 @@ type egressRotation struct {
 	accept    func(ctx context.Context, videoID string) bool
 	forget    func()
 	settle    time.Duration
+	wait      time.Duration
+	poll      time.Duration
 }
 
 func newEgressRotation(s *Server) *egressRotation {
@@ -41,7 +46,7 @@ func newEgressRotation(s *Server) *egressRotation {
 		}
 	}
 	e := &egressRotation{s: s, url: strings.TrimRight(u, "/"), key: k, servers: servers, refused: map[string]time.Time{}, unknown: map[string]bool{},
-		settle: 3 * time.Second}
+		settle: 3 * time.Second, wait: 90 * time.Second, poll: 2 * time.Second}
 	e.accept = func(ctx context.Context, videoID string) bool { return s.acceptance.accepts(ctx, videoID) }
 	e.forget = func() { s.Sabr.Token().Forget() }
 	return e
@@ -61,19 +66,65 @@ func (e *egressRotation) put(ctx context.Context, path, body string) bool {
 	return res.StatusCode/100 == 2
 }
 
-// move connects to a named server, or reconnects at random with an empty name, then lets the tunnel settle.
-func (e *egressRotation) move(ctx context.Context, server string) bool {
+func (e *egressRotation) get(ctx context.Context, path string, into any) bool {
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.url+path, nil)
+	req.Header.Set("X-API-Key", e.key)
+	res, err := gluetunHTTP.Do(req)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	return res.StatusCode/100 == 2 && json.NewDecoder(res.Body).Decode(into) == nil
+}
+
+// tunnelUp relies on gluetun clearing its public IP when the tunnel goes down and setting it once traffic flows again.
+func (e *egressRotation) tunnelUp(ctx context.Context) bool {
+	var status struct {
+		Status string `json:"status"`
+	}
+	var ip struct {
+		PublicIP string `json:"public_ip"`
+	}
+	return e.get(ctx, "/v1/vpn/status", &status) && status.Status == "running" &&
+		e.get(ctx, "/v1/publicip/ip", &ip) && ip.PublicIP != ""
+}
+
+func (e *egressRotation) waitUp(ctx context.Context) bool {
+	time.Sleep(e.settle)
+	deadline := time.Now().Add(e.wait)
+	for !e.tunnelUp(ctx) {
+		if ctx.Err() != nil || time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(e.poll)
+	}
+	return true
+}
+
+type moveResult int
+
+const (
+	moveRefused moveResult = iota
+	moveDown
+	moveUp
+)
+
+// move connects to a named server, or reconnects at random with an empty name, then waits for the tunnel.
+func (e *egressRotation) move(ctx context.Context, server string) moveResult {
 	var ok bool
 	if server == "" {
 		ok = e.put(ctx, "/v1/vpn/status", `{"status":"stopped"}`) && e.put(ctx, "/v1/vpn/status", `{"status":"running"}`)
 	} else {
 		ok = e.put(ctx, "/v1/vpn/settings", `{"provider":{"server_selection":{"names":["`+strings.ReplaceAll(server, `"`, "")+`"],"countries":[],"cities":[]}}}`)
 	}
-	if ok {
-		time.Sleep(e.settle)
-		e.forget()
+	if !ok {
+		return moveRefused
 	}
-	return ok
+	if !e.waitUp(ctx) {
+		return moveDown
+	}
+	e.forget()
+	return moveUp
 }
 
 func (e *egressRotation) candidate() string {
@@ -127,15 +178,21 @@ func (e *egressRotation) rotate(ctx context.Context, reason, videoID string) boo
 			if server = e.candidate(); server == "" {
 				break
 			}
-			if moved = e.move(ctx, server); moved {
+			r := e.move(ctx, server)
+			if r == moveDown {
+				e.s.Log.Warn("youtube_egress tunnel down", "reason", reason, "server", server)
+				return false
+			}
+			if moved = r == moveUp; moved {
 				break
 			}
 			e.s.Log.Warn("youtube_egress unknown server", "server", server)
 			e.unknown[server] = true
 		}
 		if !moved {
-			if server = ""; !e.move(ctx, "") {
-				e.s.Log.Warn("youtube_egress rotation failed", "reason", reason)
+			server = ""
+			if r := e.move(ctx, ""); r != moveUp {
+				e.s.Log.Warn("youtube_egress rotation failed", "reason", reason, "tunnel_down", r == moveDown)
 				return false
 			}
 		}
@@ -150,7 +207,7 @@ func (e *egressRotation) rotate(ctx context.Context, reason, videoID string) boo
 			e.refused[server] = time.Now()
 		}
 	}
-	if e.accepted != "" && e.accepted != e.current && e.move(ctx, e.accepted) {
+	if e.accepted != "" && e.accepted != e.current && e.move(ctx, e.accepted) == moveUp {
 		e.current = e.accepted
 		e.s.Log.Warn("youtube_egress returned", "server", e.accepted)
 	}
