@@ -671,3 +671,14 @@ WHERE NOT EXISTS (SELECT 1 FROM settings s WHERE s.user_id = u.id)
        WHERE table_name = 'settings' AND column_name = 'default_quality') = '''1080p''::text';
 --
 ALTER TABLE settings ALTER COLUMN default_quality SET DEFAULT 'auto';
+--
+-- Hiding live streams used to hide scheduled ones too: accounts that hid them keep both hidden. The copy runs only
+-- when the column is added, so a later choice is never overwritten.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'settings' AND column_name = 'hide_subscription_upcoming_streams') THEN
+    ALTER TABLE settings ADD COLUMN hide_subscription_upcoming_streams BOOLEAN NOT NULL DEFAULT false;
+    UPDATE settings SET hide_subscription_upcoming_streams = hide_subscription_live_streams;
+  END IF;
+END $$;

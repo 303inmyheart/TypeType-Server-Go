@@ -278,6 +278,7 @@ CREATE TABLE IF NOT EXISTS settings (
     hide_comments BOOLEAN NOT NULL DEFAULT FALSE,
     hide_shorts BOOLEAN NOT NULL DEFAULT FALSE,
     hide_subscription_live_streams BOOLEAN NOT NULL DEFAULT FALSE,
+    hide_subscription_upcoming_streams BOOLEAN NOT NULL DEFAULT FALSE,
     hide_members_only_content BOOLEAN NOT NULL DEFAULT FALSE,
     disable_watch_history BOOLEAN NOT NULL DEFAULT FALSE,
     dearrow_enabled BOOLEAN NOT NULL DEFAULT FALSE,

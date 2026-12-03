@@ -277,13 +277,14 @@ func (f *feeds) build(ctx context.Context, user string, prev *feedSnapshot) *fee
 }
 
 type feedCursor struct {
-	Generation int64  `json:"g"`
-	Offset     int    `json:"o"`
-	Limit      int    `json:"l"`
-	HideLive   bool   `json:"h"`
-	HideMember bool   `json:"m"`
-	Selection  string `json:"s"`
-	Oldest     bool   `json:"r"`
+	Generation   int64  `json:"g"`
+	Offset       int    `json:"o"`
+	Limit        int    `json:"l"`
+	HideLive     bool   `json:"h"`
+	HideUpcoming bool   `json:"u"`
+	HideMember   bool   `json:"m"`
+	Selection    string `json:"s"`
+	Oldest       bool   `json:"r"`
 }
 
 func (s *Server) feedRoutes(rt *Router) {
@@ -356,7 +357,7 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 	if cursorRaw != "" {
 		var c feedCursor
 		b, err := base64.RawURLEncoding.DecodeString(cursorRaw)
-		if err != nil || json.Unmarshal(b, &c) != nil || c.Limit != limit || c.HideLive != st.HideSubscriptionLiveStreams ||
+		if err != nil || json.Unmarshal(b, &c) != nil || c.Limit != limit || c.HideLive != st.HideSubscriptionLiveStreams || c.HideUpcoming != st.HideSubscriptionUpcomingStreams ||
 			c.HideMember != st.HideMembersOnlyContent || c.Selection != selKey || c.Oldest != oldest {
 			httpx.Error(w, r, http.StatusBadRequest, "Invalid subscription feed cursor", "subscription_feed_invalid_cursor")
 			return
@@ -384,7 +385,7 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 	focus := s.focusFor(r.Context(), user)
 	canon := map[string]string{}
 	videos, more := feedPage(snap.videos, offset, limit, oldest, func(v *youtube.VideoItem) bool {
-		if st.HideSubscriptionLiveStreams && (v.IsLive || v.IsLiveContent && v.Duration < 0) || st.HideMembersOnlyContent && v.RequiresMembership {
+		if hiddenFromFeed(st, v) {
 			return false
 		}
 		if allowed != nil && !anyIn(snap.sources[feedKey(*v)], allowed, canon) {
@@ -395,7 +396,7 @@ func (s *Server) subscriptionFeed(w http.ResponseWriter, r *http.Request, user s
 	var next *string
 	if more {
 		end := offset + len(videos)
-		b, _ := json.Marshal(feedCursor{snap.generation, end, limit, st.HideSubscriptionLiveStreams, st.HideMembersOnlyContent, selKey, oldest})
+		b, _ := json.Marshal(feedCursor{snap.generation, end, limit, st.HideSubscriptionLiveStreams, st.HideSubscriptionUpcomingStreams, st.HideMembersOnlyContent, selKey, oldest})
 		n := base64.RawURLEncoding.EncodeToString(b)
 		next = &n
 	}
