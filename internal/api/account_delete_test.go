@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"typetype.dev/server/internal/auth"
 	"typetype.dev/server/internal/db"
 )
@@ -25,6 +27,7 @@ func TestDeleteAccountRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	lockAdminTests(t, pool)
 	var admins int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM users WHERE role = 'admin'").Scan(&admins); err != nil || admins > 0 {
 		t.Skip("the test database already has an administrator")
@@ -69,4 +72,23 @@ func TestDeleteAccountRoute(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM users WHERE email = $1", "user-"+nonce+"@test").Scan(&left); err != nil || left != 0 {
 		t.Fatalf("user rows left: %d, %v", left, err)
 	}
+}
+
+// lockAdminTests serializes the tests that count administrators across test packages: go test runs packages in
+// parallel against one database. The same lock id is taken in internal/auth.
+func lockAdminTests(t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(7310421)"); err != nil {
+		conn.Release()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		conn.Exec(context.Background(), "SELECT pg_advisory_unlock(7310421)")
+		conn.Release()
+	})
 }
