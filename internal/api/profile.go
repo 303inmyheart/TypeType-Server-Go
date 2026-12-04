@@ -15,7 +15,7 @@ var emailRe = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 var usernameFormat = regexp.MustCompile(`^[a-zA-Z0-9._-]+$`)
 
 func guestRefused(w http.ResponseWriter, r *http.Request, user, msg string) bool {
-	if strings.HasPrefix(user, "guest:") {
+	if isGuest(user) {
 		plain(w, r, http.StatusForbidden, msg)
 		return true
 	}

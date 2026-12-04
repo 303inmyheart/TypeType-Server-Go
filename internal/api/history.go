@@ -64,6 +64,10 @@ func (s *Server) historyRoutes(rt *Router) {
 			return
 		}
 		id, now := auth.UUID(), time.Now().UnixMilli()
+		if isGuest(user) {
+			httpx.JSON(w, http.StatusCreated, map[string]any{"id": id, "term": *req.Term, "searchedAt": now})
+			return
+		}
 		if _, err := s.DB.Exec(r.Context(), "INSERT INTO search_history (id, user_id, term, searched_at) VALUES ($1, $2, $3, $4)", id, user, *req.Term, now); err != nil {
 			s.fail(w, r, err)
 			return
@@ -224,12 +228,12 @@ func (s *Server) historyAdd(w http.ResponseWriter, r *http.Request, user string)
 	}
 	it = historyItem{ID: req.ID, URL: *req.URL, Title: *req.Title, Thumbnail: *req.Thumbnail, ChannelName: *req.ChannelName,
 		ChannelURL: *req.ChannelURL, ChannelAvatar: req.ChannelAvatar, Duration: *req.Duration, Progress: *req.Progress, WatchedAt: req.WatchedAt}
-	st, err := store.GetSettings(r.Context(), s.DB, user)
+	off, err := s.watchHistoryOff(r.Context(), user)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if st.DisableWatchHistory {
+	if off {
 		httpx.JSON(w, http.StatusCreated, it)
 		return
 	}

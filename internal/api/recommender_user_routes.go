@@ -7,7 +7,6 @@ import (
 
 	"typetype.dev/server/internal/httpx"
 	"typetype.dev/server/internal/recommender"
-	"typetype.dev/server/internal/store"
 )
 
 // recommenderUserRoutes are RecommenderRoutes: the algorithms, the user's settings, data, last page and profile.
@@ -218,8 +217,8 @@ func (s *Server) recDataSources() recommender.DataSources {
 			return out, nil
 		},
 		WatchHistoryDisabled: func(ctx context.Context, user string) bool {
-			st, err := store.GetSettings(ctx, s.DB, user)
-			return err == nil && st.DisableWatchHistory
+			off, err := s.watchHistoryOff(ctx, user)
+			return err == nil && off
 		},
 	}
 }

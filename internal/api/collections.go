@@ -9,7 +9,6 @@ import (
 
 	"typetype.dev/server/internal/db"
 	"typetype.dev/server/internal/httpx"
-	"typetype.dev/server/internal/store"
 )
 
 type subscriptionItem struct {
@@ -368,8 +367,7 @@ func (s *Server) writeProgress(r *http.Request, user string, positions map[strin
 	for _, u := range order {
 		out = append(out, progressItem{VideoURL: u, Position: max(0, positions[u]), UpdatedAt: now})
 	}
-	st, err := store.GetSettings(r.Context(), s.DB, user)
-	if err != nil || st.DisableWatchHistory {
+	if off, err := s.watchHistoryOff(r.Context(), user); err != nil || off {
 		return out, err
 	}
 	for _, p := range out {
