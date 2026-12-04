@@ -132,6 +132,7 @@ type tokenSession struct {
 	DurationMs    int64    `json:"durationMs"`
 	HlsManifest   *string  `json:"hlsManifestUrl"`
 	TokenGenerate string   `json:"tokenGeneration"`
+	UserAgent     string   `json:"userAgent"`
 	Metadata      Meta     `json:"metadata"`
 }
 
@@ -156,6 +157,9 @@ func parseSession(videoID string, raw []byte) (*Info, error) {
 		Meta: t.Metadata}
 	if t.HlsManifest != nil {
 		in.HlsURL = *t.HlsManifest
+	}
+	if t.UserAgent != "" {
+		in.UserAgent = t.UserAgent
 	}
 	if u, err := url.Parse(t.URL); err == nil {
 		if v := u.Query().Get("cver"); v != "" {
