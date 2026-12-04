@@ -60,6 +60,10 @@ type instanceResponse struct {
 		Enabled bool `json:"enabled"`
 	} `json:"twitch"`
 	DeviceLoginEnabled bool `json:"deviceLoginEnabled"`
+	ActiveSessions     struct {
+		Enabled bool `json:"enabled"`
+	} `json:"activeSessions"`
+	PrivacyNotice *string `json:"privacyNotice"`
 }
 
 // Features read once from the environment, the way the Kotlin services decide them at startup.
@@ -120,6 +124,8 @@ func (s *Server) instance(w http.ResponseWriter, r *http.Request) {
 	}
 	resp.YoutubeRemoteLoginUnavailableReason = &reason
 	resp.Twitch.Enabled = s.features.twitchEnabled
+	resp.ActiveSessions.Enabled = st.ActiveSessionsEnabled
+	resp.PrivacyNotice = st.PrivacyNotice
 	w.Header().Set("Cache-Control", instanceCacheControl)
 	httpx.JSON(w, http.StatusOK, resp)
 }

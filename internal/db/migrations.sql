@@ -682,3 +682,4 @@ BEGIN
     UPDATE settings SET hide_subscription_upcoming_streams = hide_subscription_live_streams;
   END IF;
 END $$;
+ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS privacy_notice TEXT NULL;

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -43,7 +44,11 @@ type AdminSettings struct {
 	RecommenderStreamRequestsPerMinute int      `json:"recommenderStreamRequestsPerMinute"`
 	DeviceLoginEnabled                 bool     `json:"deviceLoginEnabled"`
 	BilibiliMirrorProbingEnabled       bool     `json:"bilibiliMirrorProbingEnabled"`
+	PrivacyNotice                      *string  `json:"privacyNotice"`
 }
+
+// MaxPrivacyNotice bounds the administrator's privacy notice, shown as plain text on the privacy page.
+const MaxPrivacyNotice = 4000
 
 const (
 	AccessUnrestricted = "unrestricted"
@@ -84,7 +89,8 @@ const adminColumns = `name, tagline, logo_url, banner_url, min_android_client_ve
 force_email_verification, active_sessions_enabled, local_login_enabled, oidc_auto_redirect, youtube_remote_login_enabled,
 device_login_enabled, bilibili_mirror_probing_enabled, access_mode, rss_enabled, rss_public_base_url, rss_max_feeds_per_user,
 rss_max_items, rss_minimum_poll_minutes, rss_rate_limit_per_minute, recommender_enabled, recommender_default_on,
-recommender_default_algorithm, recommender_allowed_algorithms, recommender_timeout_ms, recommender_stream_requests_per_minute`
+recommender_default_algorithm, recommender_allowed_algorithms, recommender_timeout_ms, recommender_stream_requests_per_minute,
+privacy_notice`
 
 func (a *Admin) Get(ctx context.Context) (AdminSettings, error) {
 	if s := a.cached.Load(); s != nil {
@@ -97,7 +103,7 @@ func (a *Admin) Get(ctx context.Context) (AdminSettings, error) {
 		&s.ForceEmailVerification, &s.ActiveSessionsEnabled, &s.LocalLoginEnabled, &s.OidcAutoRedirect, &s.YoutubeRemoteLoginEnabled,
 		&s.DeviceLoginEnabled, &s.BilibiliMirrorProbingEnabled, &s.AccessMode, &s.RssEnabled, &s.RssPublicBaseURL, &s.RssMaxFeedsPerUser,
 		&s.RssMaxItems, &s.RssMinimumPollMinutes, &s.RssRateLimitPerMinute, &s.RecommenderEnabled, &s.RecommenderDefaultOn,
-		&s.RecommenderDefaultAlgorithm, &algorithms, &s.RecommenderTimeoutMs, &s.RecommenderStreamRequestsPerMinute)
+		&s.RecommenderDefaultAlgorithm, &algorithms, &s.RecommenderTimeoutMs, &s.RecommenderStreamRequestsPerMinute, &s.PrivacyNotice)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		s = DefaultAdminSettings()
@@ -119,7 +125,7 @@ func (a *Admin) Upsert(ctx context.Context, in AdminSettings) (AdminSettings, er
 		return s, err
 	}
 	_, err = a.db.Exec(ctx, `INSERT INTO admin_settings (id, `+adminColumns+`) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9,
-$10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+$10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
 ON CONFLICT (id) DO UPDATE SET (`+adminColumns+`) = (EXCLUDED.name, EXCLUDED.tagline, EXCLUDED.logo_url, EXCLUDED.banner_url,
 EXCLUDED.min_android_client_version, EXCLUDED.allow_registration, EXCLUDED.allow_guest, EXCLUDED.force_email_verification,
 EXCLUDED.active_sessions_enabled, EXCLUDED.local_login_enabled, EXCLUDED.oidc_auto_redirect, EXCLUDED.youtube_remote_login_enabled,
@@ -127,13 +133,13 @@ EXCLUDED.device_login_enabled, EXCLUDED.bilibili_mirror_probing_enabled, EXCLUDE
 EXCLUDED.rss_public_base_url, EXCLUDED.rss_max_feeds_per_user, EXCLUDED.rss_max_items, EXCLUDED.rss_minimum_poll_minutes,
 EXCLUDED.rss_rate_limit_per_minute, EXCLUDED.recommender_enabled, EXCLUDED.recommender_default_on,
 EXCLUDED.recommender_default_algorithm, EXCLUDED.recommender_allowed_algorithms, EXCLUDED.recommender_timeout_ms,
-EXCLUDED.recommender_stream_requests_per_minute)`,
+EXCLUDED.recommender_stream_requests_per_minute, EXCLUDED.privacy_notice)`,
 		s.Name, s.Tagline, s.LogoURL, s.BannerURL, s.MinAndroidClientVersion, s.AllowRegistration, s.AllowGuest,
 		s.ForceEmailVerification, s.ActiveSessionsEnabled, s.LocalLoginEnabled, s.OidcAutoRedirect, s.YoutubeRemoteLoginEnabled,
 		s.DeviceLoginEnabled, s.BilibiliMirrorProbingEnabled, s.AccessMode, s.RssEnabled, s.RssPublicBaseURL, s.RssMaxFeedsPerUser,
 		s.RssMaxItems, s.RssMinimumPollMinutes, s.RssRateLimitPerMinute, s.RecommenderEnabled, s.RecommenderDefaultOn,
 		s.RecommenderDefaultAlgorithm, strings.Join(s.RecommenderAllowedAlgorithms, ","), s.RecommenderTimeoutMs,
-		s.RecommenderStreamRequestsPerMinute)
+		s.RecommenderStreamRequestsPerMinute, s.PrivacyNotice)
 	if err != nil {
 		return s, err
 	}
@@ -159,6 +165,9 @@ func normalizeAdmin(s AdminSettings) (AdminSettings, error) {
 	}
 	s.Tagline, s.LogoURL, s.BannerURL = optText(s.Tagline), optText(s.LogoURL), optText(s.BannerURL)
 	s.MinAndroidClientVersion = optText(s.MinAndroidClientVersion)
+	if s.PrivacyNotice = optText(s.PrivacyNotice); s.PrivacyNotice != nil && utf8.RuneCountInString(*s.PrivacyNotice) > MaxPrivacyNotice {
+		return s, ErrInvalid{"The privacy notice is too long"}
+	}
 	s.AccessMode = ToAccessMode(s.AccessMode)
 	s.RssPublicBaseURL = base
 	s.RssMaxFeedsPerUser = clamp(s.RssMaxFeedsPerUser, 1, 100)

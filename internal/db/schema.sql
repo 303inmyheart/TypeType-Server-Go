@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS admin_settings (
     youtube_remote_login_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     device_login_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     bilibili_mirror_probing_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    privacy_notice TEXT NULL,
     access_mode TEXT NOT NULL DEFAULT 'unrestricted',
     rss_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     rss_public_base_url TEXT NULL,
