@@ -53,7 +53,7 @@ func TestDeleteAccountRoute(t *testing.T) {
 		rt.ServeHTTP(w, r)
 		return w.Code
 	}
-	if code := del(user.Access, `{"currentPassword":"wrong"}`); code != http.StatusUnauthorized {
+	if code := del(user.Access, `{"currentPassword":"wrong"}`); code != http.StatusForbidden {
 		t.Fatalf("wrong password: %d", code)
 	}
 	if code := del(admin.Access, `{"currentPassword":"first password"}`); code != http.StatusConflict {

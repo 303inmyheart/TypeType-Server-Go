@@ -40,7 +40,7 @@ func (s *Server) accountDeleteRoutes(rt *Router) {
 			confirmed = true
 		}
 		if !confirmed {
-			plain(w, r, http.StatusUnauthorized, "CONFIRMATION_INVALID")
+			plain(w, r, http.StatusForbidden, "CONFIRMATION_INVALID")
 			return
 		}
 		if s.deleteAccount(w, r, owner) {
