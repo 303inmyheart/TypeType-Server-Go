@@ -38,6 +38,15 @@ func (s *Server) dashManifest(w http.ResponseWriter, r *http.Request) {
 		relay(w, fail)
 		return
 	}
+	if strings.EqualFold(r.URL.Query().Get("format"), "hls") {
+		master, ok := buildHLSMaster(resp)
+		if !ok {
+			httpx.Error(w, r, http.StatusUnprocessableEntity, "No HLS streams found for this video", "no_playable_streams")
+			return
+		}
+		writeHLS(w, master)
+		return
+	}
 	mpd, ok := buildMPD(resp)
 	if !ok {
 		httpx.Error(w, r, http.StatusUnprocessableEntity, "No compatible streams found for DASH manifest", "no_playable_streams")
