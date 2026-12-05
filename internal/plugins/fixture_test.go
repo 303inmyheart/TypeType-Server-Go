@@ -11,7 +11,6 @@ import (
 	"runtime"
 	"sync"
 	"testing"
-	"time"
 )
 
 var (
@@ -51,32 +50,10 @@ func fixture(t testing.TB, flavour string) []byte {
 	return b
 }
 
-type memKV struct {
-	mu sync.Mutex
-	m  map[string]string
-}
-
-func (k *memKV) Get(_ context.Context, key string) (string, bool, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	v, ok := k.m[key]
-	return v, ok, nil
-}
-
-func (k *memKV) Set(_ context.Context, key, value string, _ time.Duration) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.m == nil {
-		k.m = map[string]string{}
-	}
-	k.m[key] = value
-	return nil
-}
-
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func testRuntime(limits Limits) *Runtime {
-	return NewRuntime(limits, &memKV{}, quiet, "", filepath.Join(fixtureDir, "cache"))
+	return NewRuntime(limits, &MemoryKV{}, quiet, "", filepath.Join(fixtureDir, "cache"))
 }
 
 func loadFixture(t *testing.T, rt *Runtime, flavour string, settings map[string]any) *module {

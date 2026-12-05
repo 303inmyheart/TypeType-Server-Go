@@ -106,7 +106,7 @@ func TestBusyPluginTimesOutWithoutBlocking(t *testing.T) {
 }
 
 func TestKVIsPrefixedPerPlugin(t *testing.T) {
-	kv := &memKV{}
+	kv := &MemoryKV{}
 	rt := NewRuntime(Limits{}, kv, quiet, "", filepath.Join(fixtureDir, "cache"))
 	m, err := rt.Load(context.Background(), fixture(t, "good"), nil)
 	if err != nil {
