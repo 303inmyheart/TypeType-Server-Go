@@ -46,7 +46,7 @@ func newEgressRotation(s *Server) *egressRotation {
 		}
 	}
 	e := &egressRotation{s: s, url: strings.TrimRight(u, "/"), key: k, servers: servers, refused: map[string]time.Time{}, unknown: map[string]bool{},
-		settle: 3 * time.Second, wait: 90 * time.Second, poll: 2 * time.Second}
+		settle: 3 * time.Second, wait: tunnelGiveUp, poll: 2 * time.Second}
 	e.accept = func(ctx context.Context, videoID string) bool { return s.acceptance.accepts(ctx, videoID) }
 	e.forget = func() { s.Sabr.Token().Forget() }
 	return e
@@ -89,12 +89,25 @@ func (e *egressRotation) tunnelUp(ctx context.Context) bool {
 		e.get(ctx, "/v1/publicip/ip", &ip) && ip.PublicIP != ""
 }
 
+// A tunnel can take more than 90 s to come back; giving up then left the exit down, so the rotation keeps polling
+// gluetun until the tunnel is up, and only warns once it is slow.
+const (
+	tunnelSlow   = 90 * time.Second
+	tunnelGiveUp = 10 * time.Minute
+)
+
 func (e *egressRotation) waitUp(ctx context.Context) bool {
 	time.Sleep(e.settle)
-	deadline := time.Now().Add(e.wait)
+	began := time.Now()
+	warned := false
 	for !e.tunnelUp(ctx) {
-		if ctx.Err() != nil || time.Now().After(deadline) {
+		waited := time.Since(began)
+		if ctx.Err() != nil || waited > e.wait {
 			return false
+		}
+		if !warned && waited > tunnelSlow {
+			warned = true
+			e.s.Log.Warn("youtube_egress tunnel slow", "waitedMs", waited.Milliseconds())
 		}
 		time.Sleep(e.poll)
 	}
