@@ -75,7 +75,7 @@ func (s *Server) pluginAdminRoutes(rt *Router) {
 			return
 		}
 		if problems == nil {
-			problems = []string{}
+			problems = []plugins.SourceProblem{}
 		}
 		httpx.JSON(w, http.StatusOK, map[string]any{"entries": entries, "problems": problems})
 	}))

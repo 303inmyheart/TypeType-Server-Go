@@ -17,6 +17,8 @@ func TestCatalogKeepsTheSourceTier(t *testing.T) {
 {"id":"org.someone.kick","name":"Kick","description":"Live streams","category":"service"},{"id":"bad id","name":"x"}]}`))
 		case "/v2.json":
 			w.Write([]byte(`{"version":2,"plugins":[]}`))
+		default:
+			http.NotFound(w, r)
 		}
 	}))
 	defer ts.Close()
@@ -39,7 +41,12 @@ func TestCatalogKeepsTheSourceTier(t *testing.T) {
 	if found, _ := c.search(context.Background(), sources, "kick"); len(found) != 0 {
 		t.Fatal("a disabled source must not be listed")
 	}
-	if _, problems := c.search(context.Background(), []Source{{URL: ts.URL + "/v2.json", Tier: TierCommunity, Enabled: true}}, ""); len(problems) != 1 {
-		t.Fatal("an unknown index version must be reported")
+	if _, problems := c.search(context.Background(), []Source{{URL: ts.URL + "/v2.json", Tier: TierCommunity, Enabled: true}}, ""); len(problems) != 1 || problems[0].Code != IndexInvalid {
+		t.Fatalf("an unknown index version must be reported: %+v", problems)
+	}
+	missing := Source{URL: ts.URL + "/missing.json", Tier: TierOfficial, Enabled: true}
+	if _, problems := c.search(context.Background(), []Source{missing}, ""); len(problems) != 1 ||
+		problems[0].Code != IndexNotFound || problems[0].Status != http.StatusNotFound || problems[0].Tier != TierOfficial {
+		t.Fatalf("a missing index must be reported by code: %+v", problems)
 	}
 }

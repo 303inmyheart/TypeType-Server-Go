@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -101,18 +102,21 @@ func (c *catalog) fetch(ctx context.Context, src Source) ([]Entry, error) {
 	}
 	res, err := c.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("index %s: %w", src.URL, err)
+		return nil, indexProblem(src, IndexUnreachable, 0, err.Error())
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("index %s: answered %d", src.URL, res.StatusCode)
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return nil, indexProblem(src, IndexNotFound, res.StatusCode, "")
+	case res.StatusCode != http.StatusOK:
+		return nil, indexProblem(src, IndexHTTPError, res.StatusCode, "")
 	}
 	var idx Index
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxIndexBytes)).Decode(&idx); err != nil {
-		return nil, fmt.Errorf("index %s: %w", src.URL, err)
+		return nil, indexProblem(src, IndexInvalid, 0, err.Error())
 	}
 	if idx.Version != 1 {
-		return nil, fmt.Errorf("index %s: version %d is not supported", src.URL, idx.Version)
+		return nil, indexProblem(src, IndexInvalid, 0, fmt.Sprintf("version %d is not supported", idx.Version))
 	}
 	out := make([]Entry, 0, len(idx.Plugins))
 	for _, e := range idx.Plugins {
@@ -127,11 +131,11 @@ func (c *catalog) fetch(ctx context.Context, src Source) ([]Entry, error) {
 
 // search lists the entries of every enabled source that match q, official first; an id listed by several sources
 // keeps its official entry.
-func (c *catalog) search(ctx context.Context, sources []Source, q string) ([]Entry, []string) {
+func (c *catalog) search(ctx context.Context, sources []Source, q string) ([]Entry, []SourceProblem) {
 	q = strings.ToLower(strings.TrimSpace(q))
 	seen := map[string]bool{}
 	out := []Entry{}
-	var problems []string
+	var problems []SourceProblem
 	sources = slices.Clone(sources)
 	slices.SortStableFunc(sources, func(a, b Source) int { return strings.Compare(tierRank(a.Tier), tierRank(b.Tier)) })
 	for _, src := range sources {
@@ -140,7 +144,11 @@ func (c *catalog) search(ctx context.Context, sources []Source, q string) ([]Ent
 		}
 		entries, err := c.read(ctx, src, false)
 		if err != nil {
-			problems = append(problems, err.Error())
+			var p *SourceProblem
+			if !errors.As(err, &p) {
+				p = indexProblem(src, IndexUnreachable, 0, err.Error())
+			}
+			problems = append(problems, *p)
 			continue
 		}
 		for _, e := range entries {
@@ -162,7 +170,7 @@ func (c *catalog) find(ctx context.Context, sources []Source, id string) (*Entry
 		}
 	}
 	if len(problems) > 0 {
-		return nil, fmt.Errorf("%s is in no enabled index (%s)", id, strings.Join(problems, "; "))
+		return nil, fmt.Errorf("%s is in no enabled index (%w)", id, &problems[0])
 	}
 	return nil, fmt.Errorf("%s is in no enabled index", id)
 }

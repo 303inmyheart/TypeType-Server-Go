@@ -57,7 +57,7 @@ type CatalogEntry struct {
 	Installed string `json:"installedVersion,omitempty"`
 }
 
-func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []string, error) {
+func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []SourceProblem, error) {
 	if err := m.requireOn(); err != nil {
 		return nil, nil, err
 	}
@@ -66,6 +66,9 @@ func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []stri
 		return nil, nil, err
 	}
 	entries, problems := m.cat.search(ctx, sources, q)
+	for _, p := range problems {
+		m.log.Warn("plugin_source", "url", p.URL, "code", p.Code, "status", p.Status, "detail", p.Detail)
+	}
 	records, err := m.st.all(ctx)
 	if err != nil {
 		return nil, nil, err
