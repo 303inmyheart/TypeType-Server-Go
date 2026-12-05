@@ -76,7 +76,7 @@ func (k *memKV) Set(_ context.Context, key, value string, _ time.Duration) error
 var quiet = slog.New(slog.NewTextHandler(io.Discard, nil))
 
 func testRuntime(limits Limits) *Runtime {
-	return NewRuntime(limits, &memKV{}, quiet, "", "")
+	return NewRuntime(limits, &memKV{}, quiet, "", filepath.Join(fixtureDir, "cache"))
 }
 
 func loadFixture(t *testing.T, rt *Runtime, flavour string, settings map[string]any) *module {
