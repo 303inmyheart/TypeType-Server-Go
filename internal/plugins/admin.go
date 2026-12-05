@@ -58,6 +58,9 @@ type CatalogEntry struct {
 }
 
 func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []string, error) {
+	if err := m.requireOn(); err != nil {
+		return nil, nil, err
+	}
 	sources, err := m.st.sources(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -90,6 +93,9 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 		m.unregister(id)
 		return m.st.setState(ctx, id, false, r.Quarantine, r.LastError)
 	}
+	if !m.on.Load() {
+		return m.st.setState(ctx, id, true, false, "")
+	}
 	if err := m.checkLinks(id, r.Policy); err != nil {
 		return err
 	}
@@ -117,6 +123,9 @@ func (m *Manager) Uninstall(ctx context.Context, id string) error {
 func (m *Manager) SetSettings(ctx context.Context, id string, settings map[string]any, approve *Policy) error {
 	m.admin.Lock()
 	defer m.admin.Unlock()
+	if err := m.requireOn(); err != nil {
+		return err
+	}
 	r, err := m.st.get(ctx, id)
 	if err != nil || r == nil {
 		return ErrNotFound

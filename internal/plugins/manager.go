@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,6 +36,7 @@ type Manager struct {
 	media *signer
 	log   *slog.Logger
 	admin sync.Mutex
+	on    atomic.Bool
 	mu    sync.RWMutex
 	byID  map[string]*Plugin
 	bySvc map[int]*Plugin
@@ -54,26 +56,27 @@ func NewManager(db *pgxpool.Pool, kv KV, log *slog.Logger, o Options) *Manager {
 		bySvc: map[int]*Plugin{}, fails: map[string]string{}, ready: make(chan struct{})}
 }
 
-// Start loads the installed plugins in the background: a plugin that fails is marked failed and never holds the
-// server back.
+// Start loads the installed plugins in the background when plugins are on: a plugin that fails is marked failed and
+// never holds the server back.
 func (m *Manager) Start(ctx context.Context, official, community string) {
 	go func() {
 		defer close(m.ready)
+		m.admin.Lock()
+		defer m.admin.Unlock()
 		if err := m.st.seedSources(ctx, official, community); err != nil {
 			m.log.Warn("plugin_sources", "err", err)
 		}
-		records, err := m.st.all(ctx)
+		on, err := m.st.systemOn(ctx)
 		if err != nil {
-			m.log.Warn("plugin_load", "err", err)
+			m.log.Warn("plugin_system", "err", err)
 			return
 		}
-		for _, r := range records {
-			if !r.Enabled || r.Quarantine {
-				continue
-			}
-			if err := m.activate(ctx, r, r.Current.wasm); err != nil {
-				m.fail(r.ID, err.Error())
-			}
+		m.on.Store(on)
+		if !on {
+			return
+		}
+		if err := m.loadEnabled(ctx); err != nil {
+			m.log.Warn("plugin_load", "err", err)
 		}
 	}()
 }

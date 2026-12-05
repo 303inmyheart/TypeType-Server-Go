@@ -33,6 +33,9 @@ func (m *Manager) Rollback(ctx context.Context, id string) error {
 func (m *Manager) rollback(ctx context.Context, id string, auto bool) (string, error) {
 	m.admin.Lock()
 	defer m.admin.Unlock()
+	if err := m.requireOn(); err != nil {
+		return "", err
+	}
 	r, err := m.st.get(ctx, id)
 	if err != nil || r == nil {
 		return "", ErrNotFound

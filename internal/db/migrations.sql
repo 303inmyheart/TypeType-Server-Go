@@ -715,3 +715,8 @@ CREATE TABLE IF NOT EXISTS plugin_sources (
     enabled BOOLEAN NOT NULL,
     acknowledged_at BIGINT NULL
 );
+CREATE TABLE IF NOT EXISTS plugin_system (
+    id SMALLINT PRIMARY KEY CHECK (id = 1),
+    enabled BOOLEAN NOT NULL,
+    changed_at BIGINT NOT NULL
+);

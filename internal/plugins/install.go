@@ -44,6 +44,9 @@ func (m *Manager) Update(ctx context.Context, id string, approve *Policy) error 
 }
 
 func (m *Manager) fromIndex(ctx context.Context, id string, current *record, approve *Policy) error {
+	if err := m.requireOn(); err != nil {
+		return err
+	}
 	sources, err := m.st.sources(ctx)
 	if err != nil {
 		return err
@@ -81,6 +84,9 @@ func (m *Manager) fromIndex(ctx context.Context, id string, current *record, app
 func (m *Manager) InstallLocal(ctx context.Context, wasm []byte, approve *Policy) (string, error) {
 	m.admin.Lock()
 	defer m.admin.Unlock()
+	if err := m.requireOn(); err != nil {
+		return "", err
+	}
 	mod, err := m.rt.Load(ctx, wasm, nil)
 	if err != nil {
 		return "", err

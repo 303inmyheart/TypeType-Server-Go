@@ -28,6 +28,8 @@ func pluginAdminError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.As(err, &taken):
 		httpx.JSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "plugin_host_taken", "host": taken.Host,
 			"plugin": taken.Plugin, "requestId": httpx.RequestID(r.Context())})
+	case errors.Is(err, plugins.ErrOff):
+		httpx.Error(w, r, http.StatusConflict, err.Error(), "plugins_off")
 	case errors.Is(err, plugins.ErrNotFound):
 		httpx.Error(w, r, http.StatusNotFound, err.Error(), "plugin_not_installed")
 	case errors.Is(err, plugins.ErrNeedsAcknowledge):
@@ -43,6 +45,17 @@ func (s *Server) pluginAdminRoutes(rt *Router) {
 	admin := func(h func(w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
 		return s.adminOnly(func(w http.ResponseWriter, r *http.Request, _ string) { h(w, r) })
 	}
+	rt.Handle("GET", "/admin/plugins/system", admin(func(w http.ResponseWriter, r *http.Request) {
+		httpx.JSON(w, http.StatusOK, map[string]bool{"enabled": s.plugins.On()})
+	}))
+	rt.Handle("PUT", "/admin/plugins/system", admin(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Enabled bool `json:"enabled"`
+		}
+		if decodeOr(w, r, &req, "Invalid request body") {
+			pluginAdminError(w, r, s.plugins.SetOn(r.Context(), req.Enabled))
+		}
+	}))
 	rt.Handle("GET", "/admin/plugins", admin(func(w http.ResponseWriter, r *http.Request) {
 		out, err := s.plugins.Installed(r.Context())
 		if err != nil {
@@ -53,6 +66,10 @@ func (s *Server) pluginAdminRoutes(rt *Router) {
 	}))
 	rt.Handle("GET", "/admin/plugins/catalog", admin(func(w http.ResponseWriter, r *http.Request) {
 		entries, problems, err := s.plugins.Catalog(r.Context(), r.URL.Query().Get("q"))
+		if errors.Is(err, plugins.ErrOff) {
+			pluginAdminError(w, r, err)
+			return
+		}
 		if err != nil {
 			httpx.Error(w, r, http.StatusInternalServerError, "Could not read plugin sources", "error")
 			return

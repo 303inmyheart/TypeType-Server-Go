@@ -193,3 +193,19 @@ func (s *store) setSource(ctx context.Context, url string, enabled bool) error {
 	_, err := s.db.Exec(ctx, q, url, enabled)
 	return err
 }
+
+// systemOn reads the server-wide plugin switch; a server that never turned plugins on has no row and keeps them off.
+func (s *store) systemOn(ctx context.Context) (bool, error) {
+	var on bool
+	err := s.db.QueryRow(ctx, "SELECT enabled FROM plugin_system WHERE id = 1").Scan(&on)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return on, err
+}
+
+func (s *store) setSystem(ctx context.Context, on bool) error {
+	_, err := s.db.Exec(ctx, `INSERT INTO plugin_system (id, enabled, changed_at) VALUES (1, $1, $2)
+ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, changed_at = EXCLUDED.changed_at`, on, time.Now().UnixMilli())
+	return err
+}
