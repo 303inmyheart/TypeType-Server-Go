@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"typetype.dev/server/internal/netguard"
 )
 
 const bilibiliRangeAttempts = 3
@@ -28,7 +30,7 @@ var (
 
 // newMirrorClient is the mirror executor: 2 s to connect and 2 s between reads, as OkHttpProxyService's.
 func newMirrorClient() *http.Client {
-	d := &net.Dialer{Timeout: 2 * time.Second, Control: publicOnly}
+	d := &net.Dialer{Timeout: 2 * time.Second, Control: netguard.PublicOnly}
 	return &http.Client{Transport: &http.Transport{DialContext: d.DialContext, ResponseHeaderTimeout: 2 * time.Second, ForceAttemptHTTP2: true,
 		MaxIdleConnsPerHost: 8}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }

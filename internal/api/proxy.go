@@ -15,10 +15,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"typetype.dev/server/internal/httpx"
+	"typetype.dev/server/internal/netguard"
 )
 
 const (
@@ -77,26 +77,9 @@ func validateProxyURL(raw string) (*url.URL, string) {
 	return u, ""
 }
 
-// publicOnly refuses any connection to a private, loopback, link-local or multicast address, whatever DNS says.
-func publicOnly(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return err
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsMulticast() || ip.IsUnspecified() || ip.IsInterfaceLocalMulticast() {
-		return errors.New("proxy target resolves to a non-public address")
-	}
-	if ip4 := ip.To4(); ip4 != nil && (ip4[0] == 100 && ip4[1]&0xc0 == 64 || ip4[0] == 0 || ip4[0] >= 240) {
-		return errors.New("proxy target resolves to a non-public address")
-	}
-	return nil
-}
-
 func newProxyClient(youtubeProxy string) *http.Client {
 	direct := &http.Transport{
-		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: publicOnly}).DialContext,
+		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second, Control: netguard.PublicOnly}).DialContext,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConnsPerHost:   64,
 		IdleConnTimeout:       90 * time.Second,
