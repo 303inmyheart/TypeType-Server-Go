@@ -683,3 +683,35 @@ BEGIN
   END IF;
 END $$;
 ALTER TABLE admin_settings ADD COLUMN IF NOT EXISTS privacy_notice TEXT NULL;
+CREATE TABLE IF NOT EXISTS plugin_service_ids (
+    plugin_id TEXT PRIMARY KEY,
+    service_id INTEGER NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS plugins (
+    id TEXT PRIMARY KEY REFERENCES plugin_service_ids (plugin_id),
+    tier TEXT NOT NULL,
+    source_url TEXT NOT NULL DEFAULT '',
+    repository TEXT NOT NULL DEFAULT '',
+    commit_sha TEXT NOT NULL DEFAULT '',
+    version TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    wasm BYTEA NOT NULL,
+    attested BOOLEAN NOT NULL DEFAULT false,
+    previous_version TEXT NULL,
+    previous_sha256 TEXT NULL,
+    previous_commit_sha TEXT NULL,
+    previous_wasm BYTEA NULL,
+    enabled BOOLEAN NOT NULL DEFAULT true,
+    quarantined BOOLEAN NOT NULL DEFAULT false,
+    approved_policy JSONB NOT NULL,
+    settings JSONB NOT NULL DEFAULT '{}',
+    last_error TEXT NOT NULL DEFAULT '',
+    installed_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plugin_sources (
+    url TEXT PRIMARY KEY,
+    tier TEXT NOT NULL,
+    enabled BOOLEAN NOT NULL,
+    acknowledged_at BIGINT NULL
+);
