@@ -113,6 +113,7 @@ func (m *Manager) register(serviceID int, mod *module) {
 	}
 	p := newPlugin(serviceID, mod, m.rt.env.kv, m.log)
 	p.onTrip = m.quarantine
+	p.onRecord = m.watchUpdate
 	m.byID[mod.ref.ID], m.bySvc[serviceID] = p, p
 }
 
