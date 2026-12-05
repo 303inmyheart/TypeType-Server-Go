@@ -54,6 +54,13 @@ func (s *Server) mediaLink(id, raw string) string {
 	return "/plugins/media/" + s.plugins.SignMedia(id, base) + "/" + tail
 }
 
+// relativeMediaLink turns a media link into one relative to the media URL being answered, rest being its part
+// after the token. Clients reach the API under their own prefix (the web uses /api), so a path from the root would
+// leave it; a relative one resolves under whatever prefix fetched the playlist.
+func relativeMediaLink(rest, link string) string {
+	return strings.Repeat("../", 1+strings.Count(rest, "/")) + strings.TrimPrefix(link, "/plugins/media/")
+}
+
 func (s *Server) pluginMediaRoutes(rt *Router) {
 	rt.Handle("GET", "/plugins/media/{token}/{rest...}", s.zones.proxy.Limit(nil, s.pluginMedia))
 	rt.Handle("HEAD", "/plugins/media/{token}/{rest...}", s.zones.proxy.Limit(nil, s.pluginMedia))
@@ -100,7 +107,8 @@ func (s *Server) pluginMedia(w http.ResponseWriter, r *http.Request) {
 	defer res.Body.Close()
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		if loc, err := target.Parse(res.Header.Get("Location")); err == nil && loc.Scheme == "https" && p.Policy().AllowsMedia(loc.Hostname()) {
-			http.Redirect(w, r, s.mediaLink(id, loc.String()), http.StatusFound)
+			w.Header().Set("Location", relativeMediaLink(r.PathValue("rest"), s.mediaLink(id, loc.String())))
+			w.WriteHeader(http.StatusFound)
 			return
 		}
 		httpx.Error(w, r, http.StatusForbidden, "media_host_not_allowed", "media_host_not_allowed")
@@ -113,7 +121,7 @@ func (s *Server) pluginMedia(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, r, http.StatusBadGateway, "upstream_unavailable", "upstream_unavailable")
 			return
 		}
-		out := s.rewriteManifest(id, kind, string(body))
+		out := s.rewriteManifest(id, kind, r.PathValue("rest"), string(body))
 		w.Header().Set("Content-Type", ct)
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusOK)
@@ -145,10 +153,10 @@ func manifestKind(ct, p string) string {
 
 // rewriteManifest sends every absolute URI of a playlist or manifest through the media proxy; relative ones already
 // resolve under the signed link. A host the plugin may not use is still rewritten, and the proxy refuses it.
-func (s *Server) rewriteManifest(id, kind, body string) string {
+func (s *Server) rewriteManifest(id, kind, rest, body string) string {
 	link := func(u string) string {
 		if l := s.mediaLink(id, u); l != "" {
-			return l
+			return relativeMediaLink(rest, l)
 		}
 		return u
 	}

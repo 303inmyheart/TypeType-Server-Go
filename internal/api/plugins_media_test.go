@@ -3,6 +3,7 @@ package api
 import (
 	"io"
 	"log/slog"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -43,14 +44,14 @@ func TestRewriteManifestProxiesAbsoluteURIs(t *testing.T) {
 		"seg-2.mp4",
 		"http://cdn.example.org/plain.mp4",
 	}, "\n")
-	out := strings.Split(s.rewriteManifest("p.example.one", "hls", hls), "\n")
-	if !strings.HasPrefix(out[1], `#EXT-X-MAP:URI="/plugins/media/`) || !strings.HasSuffix(out[1], `/init.mp4",BYTERANGE="100@0"`) {
+	out := strings.Split(s.rewriteManifest("p.example.one", "hls", "hls/master.m3u8", hls), "\n")
+	if !strings.HasPrefix(out[1], `#EXT-X-MAP:URI="../../pm1.`) || !strings.HasSuffix(out[1], `/init.mp4",BYTERANGE="100@0"`) {
 		t.Fatalf("map = %q", out[1])
 	}
 	if out[2] != `#EXT-X-MEDIA:TYPE=AUDIO,URI="audio.m3u8"` || out[5] != "seg-2.mp4" {
 		t.Fatalf("relative URIs must stay: %q %q", out[2], out[5])
 	}
-	if !strings.HasPrefix(out[4], "/plugins/media/") || !strings.HasSuffix(out[4], "/seg-1.mp4") {
+	if !strings.HasPrefix(out[4], "../../pm1.") || !strings.HasSuffix(out[4], "/seg-1.mp4") {
 		t.Fatalf("absolute segment = %q", out[4])
 	}
 	if out[6] != "" {
@@ -58,8 +59,18 @@ func TestRewriteManifestProxiesAbsoluteURIs(t *testing.T) {
 	}
 	dash := `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><BaseURL>https://cdn.example.org/v/</BaseURL>` +
 		`<SegmentTemplate media="https://cdn.example.org/v/$Number$.m4s?a=1&amp;b=2"/></MPD>`
-	got := s.rewriteManifest("p.example.one", "dash", dash)
-	if strings.Contains(got, "https://cdn.example.org") || !strings.Contains(got, `?a=1&amp;b=2"`) || !strings.Contains(got, "<BaseURL>/plugins/media/") {
+	got := s.rewriteManifest("p.example.one", "dash", "manifest.mpd", dash)
+	if strings.Contains(got, "https://cdn.example.org") || !strings.Contains(got, `?a=1&amp;b=2"`) || !strings.Contains(got, "<BaseURL>../pm1.") {
 		t.Fatalf("dash = %s", got)
+	}
+}
+
+func TestRelativeMediaLinksResolveUnderAnyAPIPrefix(t *testing.T) {
+	s := pluginTestServer()
+	link := s.mediaLink("p.example.one", "https://other.example.net/v/seg-1.mp4")
+	playlist, _ := url.Parse("https://watch.example.org/api/plugins/media/pm1.tok/hls/abc/master.m3u8")
+	rel, _ := url.Parse(relativeMediaLink("hls/abc/master.m3u8", link))
+	if got := playlist.ResolveReference(rel).Path; got != "/api"+link {
+		t.Fatalf("resolved = %q, want %q", got, "/api"+link)
 	}
 }
