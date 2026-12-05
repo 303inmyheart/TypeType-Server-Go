@@ -75,6 +75,15 @@ func (s *Server) channelPageSorted(w http.ResponseWriter, r *http.Request, raw, 
 		if !ok {
 			return
 		}
+		if p := s.plugins.ForURL(raw); p != nil {
+			ch, err := s.pluginChannel(r.Context(), p, raw, page)
+			if err != nil {
+				pluginError(w, r, err)
+				return
+			}
+			s.writeChannel(w, r, user, ch, raw, sort)
+			return
+		}
 		if strings.Contains(strings.ToLower(raw), "space.bilibili.com/") {
 			ch, ok := s.bilibiliChannel(r.Context(), w, r, raw, page, sort)
 			if !ok {

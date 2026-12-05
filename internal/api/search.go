@@ -37,6 +37,12 @@ func (s *Server) searchRoutes(rt *Router) {
 			plain(w, r, http.StatusBadRequest, "Missing 'q' parameter")
 			return
 		}
+		if p, isPlugin := s.pluginService(w, r); isPlugin {
+			if p != nil {
+				s.writePluginSearch(w, r, user, p, q)
+			}
+			return
+		}
 		svc, ok := serviceParam(w, r)
 		if !ok {
 			return
@@ -82,27 +88,7 @@ func (s *Server) searchRoutes(rt *Router) {
 			httpx.Error(w, r, http.StatusUnprocessableEntity, "Search failed", "error")
 			return
 		}
-		if user != "" {
-			if blocked, err := s.blockedFilter(r, user); err == nil {
-				kept := page.Items[:0]
-				for _, v := range page.Items {
-					if !blocked(v) {
-						kept = append(kept, v)
-					}
-				}
-				page.Items = kept
-			}
-		}
-		if access := s.accessFor(r.Context(), user); access != nil {
-			page.Items = access.filter(page.Items)
-			kept := page.Channels[:0]
-			for _, c := range page.Channels {
-				if access.allowsChannel(c.URL, c.Name) {
-					kept = append(kept, c)
-				}
-			}
-			page.Channels = kept
-		}
+		s.filterSearchPage(r, user, &page)
 		if sel.contentGiven {
 			// Without one, Bilibili's default is videos, and the channel its aggregated search adds stays.
 			kindFilter(&page, sel.content.name)
@@ -116,6 +102,12 @@ func (s *Server) searchRoutes(rt *Router) {
 		}
 		if !r.URL.Query().Has("query") {
 			plain(w, r, http.StatusBadRequest, "Missing 'query' parameter")
+			return
+		}
+		if p, isPlugin := s.pluginService(w, r); isPlugin {
+			if p != nil {
+				httpx.JSON(w, http.StatusOK, []string{})
+			}
 			return
 		}
 		svc, ok := serviceParam(w, r)
@@ -132,6 +124,12 @@ func (s *Server) searchRoutes(rt *Router) {
 	rt.Handle("GET", "/trending", s.zones.extraction.Limit(nil, func(w http.ResponseWriter, r *http.Request) {
 		user, ok := s.publicAccess(w, r)
 		if !ok {
+			return
+		}
+		if p, isPlugin := s.pluginService(w, r); isPlugin {
+			if p != nil {
+				s.writePluginTrending(w, r, user, p)
+			}
 			return
 		}
 		svc, ok := serviceParam(w, r)
@@ -219,4 +217,29 @@ func (s *Server) cachedSuggestions(ctx context.Context, svc int, q string) ([]st
 		}
 		return out, nil
 	})
+}
+
+// filterSearchPage drops what the user blocked and what their access rules do not allow.
+func (s *Server) filterSearchPage(r *http.Request, user string, page *youtube.SearchPage) {
+	if user != "" {
+		if blocked, err := s.blockedFilter(r, user); err == nil {
+			kept := page.Items[:0]
+			for _, v := range page.Items {
+				if !blocked(v) {
+					kept = append(kept, v)
+				}
+			}
+			page.Items = kept
+		}
+	}
+	if access := s.accessFor(r.Context(), user); access != nil {
+		page.Items = access.filter(page.Items)
+		kept := page.Channels[:0]
+		for _, c := range page.Channels {
+			if access.allowsChannel(c.URL, c.Name) {
+				kept = append(kept, c)
+			}
+		}
+		page.Channels = kept
+	}
 }

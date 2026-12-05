@@ -67,6 +67,19 @@ func (s *Server) comments(pageParam string) http.HandlerFunc {
 			plain(w, r, http.StatusBadRequest, "Missing 'repliesPage' parameter")
 			return
 		}
+		if p := s.plugins.ForURL(raw); p != nil {
+			if pageParam == "repliesPage" {
+				httpx.JSON(w, http.StatusOK, youtube.CommentsPage{Comments: []youtube.Comment{}})
+				return
+			}
+			res, err := s.pluginComments(r.Context(), p, raw, page)
+			if err != nil {
+				pluginError(w, r, err)
+				return
+			}
+			httpx.JSON(w, http.StatusOK, res)
+			return
+		}
 		res, cerr := s.cachedCommentPage(r.Context(), raw, page)
 		if cerr != nil {
 			cerr.write(w, r)
