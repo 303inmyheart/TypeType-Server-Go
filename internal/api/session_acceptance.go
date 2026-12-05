@@ -90,6 +90,7 @@ func (a *acceptance) recover(reason, videoID string) {
 	defer cancel()
 	if a.accepts(ctx, videoID) {
 		a.s.Log.Info("youtube_session kept", "reason", reason)
+		a.s.refusals.accepted()
 		return
 	}
 	for attempt := 1; attempt <= a.tries; attempt++ {
@@ -97,6 +98,7 @@ func (a *acceptance) recover(reason, videoID string) {
 		ok := a.accepts(ctx, videoID)
 		a.s.Log.Warn("youtube_session replaced", "reason", reason, "attempt", attempt, "accepted", ok)
 		if ok {
+			a.s.refusals.accepted()
 			return
 		}
 		select {
@@ -106,7 +108,11 @@ func (a *acceptance) recover(reason, videoID string) {
 		}
 	}
 	if a.rotation != nil {
-		a.s.Log.Warn("youtube_session exit asked", "reason", reason, "accepted", a.rotation.rotate(ctx, reason, videoID))
+		ok := a.rotation.rotate(ctx, reason, videoID)
+		a.s.Log.Warn("youtube_session exit asked", "reason", reason, "accepted", ok)
+		if ok {
+			a.s.refusals.accepted()
+		}
 	}
 }
 
@@ -169,5 +175,7 @@ func (a *acceptance) watchOnce() {
 	a.s.Log.Info("youtube_session checked", "generation", g, "accepted", ok)
 	if !ok {
 		a.onHold("session_check", video)
+		return
 	}
+	a.s.refusals.accepted()
 }
