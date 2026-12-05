@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"typetype.dev/server/internal/httpx"
 	"typetype.dev/server/internal/sabr"
@@ -53,6 +54,12 @@ func (s *Server) sabrDescriptor(w http.ResponseWriter, r *http.Request) {
 		start, _ = strconv.ParseInt(q.Get("startTimeMs"), 10, 64)
 	}
 	start = max(start, 0)
+	if start > 0 {
+		if left := s.refusals.wait(videoID, time.Now()); left > 0 {
+			resumeRefused(w, r, left)
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), sabrInfoTimeout)
 	info, err := s.Sabr.Token().Info(ctx, videoID)
 	cancel()

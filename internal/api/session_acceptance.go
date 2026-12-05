@@ -35,7 +35,12 @@ func (s *Server) startAcceptance() {
 		}
 	}
 	s.acceptance = a
-	s.Sabr.SetOnHold(a.onHold)
+	s.Sabr.SetOnHold(func(reason, videoID string) {
+		if reason == "sabr_"+sabr.FailUpstreamRefused {
+			s.refusals.refused(videoID, time.Now())
+		}
+		a.onHold(reason, videoID)
+	})
 	go func() {
 		for range time.Tick(time.Minute) {
 			a.watchOnce()

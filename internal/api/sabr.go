@@ -127,8 +127,15 @@ func (s *Server) respondPrepared(w http.ResponseWriter, r *http.Request, ss *sab
 	if kind, msg := ss.Failure(); kind != "" {
 		s.Log.Warn("sabr session failed", "videoId", ss.VideoID, "kind", kind, "msg", msg)
 		s.Sabr.Release(ss)
+		if kind == sabr.FailUpstreamRefused && start > 0 {
+			resumeRefused(w, r, s.refusals.refused(ss.VideoID, time.Now()))
+			return
+		}
 		sabrFailure(w, r, kind)
 		return
+	}
+	if ready && start > 0 {
+		s.refusals.played(ss.VideoID)
 	}
 	resp := playbackResponse{SessionID: ss.ID, VideoID: ss.VideoID, VideoItag: ss.Video.Itag, AudioItag: ss.Audio.Itag,
 		AudioTrackID: ss.Audio.AudioTrackID(), StartTimeMs: start, Generation: ss.Generation(), Ready: ready, Status: "preparing"}
@@ -177,6 +184,13 @@ func (s *Server) sabrCreate(w http.ResponseWriter, r *http.Request) {
 	user := s.optionalUserID(r)
 	p := readPlaybackRequest(r)
 	start := p.start()
+	if start > 0 {
+		if left := s.refusals.wait(videoID, time.Now()); left > 0 {
+			s.Log.Info("sabr_resume_waits", "videoId", videoID, "startMs", start, "retryMs", left.Milliseconds())
+			resumeRefused(w, r, left)
+			return
+		}
+	}
 	key := prewarmKey(user, videoID, p, start)
 	isPrewarm := r.URL.Query().Get("prewarm") == "true"
 	asked := time.Now()

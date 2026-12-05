@@ -46,6 +46,10 @@ func (s *Server) earlySession(r *http.Request, id string, in *sabr.Info) {
 	} else if user != "" && !strings.HasPrefix(user, "guest:") {
 		start = s.savedResumeMs(r.Context(), user, id, in.DurationMs)
 	}
+	if start > 0 && s.refusals.holds(id, time.Now()) {
+		s.sabrTrace(r, "sabr_early", nil, "videoId", id, "outcome", "resume_refused")
+		return
+	}
 	vi, ai := video.Itag, audio.Itag
 	p := playbackRequest{VideoItag: &vi, AudioItag: &ai, StartTimeMs: &start, AudioTrackID: audio.AudioTrackID()}
 	owner := user

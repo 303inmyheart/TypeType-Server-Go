@@ -67,6 +67,7 @@ type Server struct {
 	zones            zones
 	plugins          *plugins.Manager
 	pluginHTTP       *http.Client
+	refusals         *refusals
 }
 
 type zones struct {
@@ -95,6 +96,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, c *cache.Cache, log *slog.Logger)
 	srv.feeds = newFeeds(srv)
 	srv.warm = newWarmup(srv)
 	srv.startMirrorWatch()
+	srv.refusals = newRefusals()
 	srv.startPlugins()
 	srv.startHomeWarm()
 	srv.startBiliRefresh()
