@@ -94,3 +94,16 @@ func (s *Server) writePluginTrending(w http.ResponseWriter, r *http.Request, use
 	s.filterSearchPage(r, user, &page)
 	httpx.JSON(w, http.StatusOK, page.Items)
 }
+
+// writePluginHome answers the home page of a plugin service: plugins have no recommendations, so their home is their
+// trending page, in the shape of a single recommendation page.
+func (s *Server) writePluginHome(w http.ResponseWriter, r *http.Request, user string, p *plugins.Plugin) {
+	res, err := p.Trending(r.Context(), "")
+	if err != nil {
+		pluginError(w, r, err)
+		return
+	}
+	page := youtube.SearchPage{Items: s.pluginItems(p, res.Items)}
+	s.filterSearchPage(r, user, &page)
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": page.Items, "nextCursor": nil, "hasMore": false})
+}

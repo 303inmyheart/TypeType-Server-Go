@@ -90,6 +90,12 @@ func (s *Server) searchFilters(w http.ResponseWriter, r *http.Request) {
 	if _, ok := s.publicAccess(w, r); !ok {
 		return
 	}
+	if p, isPlugin := s.pluginService(w, r); isPlugin {
+		if p != nil {
+			httpx.JSON(w, http.StatusOK, map[string]any{"contentFilters": []any{}, "sortFilters": []any{}, "filterGroups": []any{}})
+		}
+		return
+	}
 	svc, ok := serviceParam(w, r)
 	if !ok {
 		return

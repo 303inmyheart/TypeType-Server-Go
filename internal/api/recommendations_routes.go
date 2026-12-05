@@ -49,6 +49,12 @@ func parseRecRequest(w http.ResponseWriter, r *http.Request, home bool) (recRequ
 
 func (s *Server) recommendationRoutes(rt *Router) {
 	rt.Handle("GET", "/recommendations/home", s.authed(func(w http.ResponseWriter, r *http.Request, user string) {
+		if p, isPlugin := s.pluginService(w, r); isPlugin {
+			if p != nil {
+				s.writePluginHome(w, r, user, p)
+			}
+			return
+		}
 		req, ok := parseRecRequest(w, r, true)
 		if !ok {
 			return
