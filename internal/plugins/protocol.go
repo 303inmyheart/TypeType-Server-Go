@@ -217,6 +217,8 @@ type FetchRequest struct {
 	URL     string            `json:"url"`
 	Headers map[string]string `json:"headers,omitempty"`
 	Body    string            `json:"body,omitempty"`
+	// TimeoutMs shortens the 10 s limit, so a plugin asking several sources at once can drop a slow one.
+	TimeoutMs int `json:"timeoutMs,omitempty"`
 }
 
 type FetchResponse struct {

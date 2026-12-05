@@ -89,7 +89,11 @@ func (f *fetcher) do(ctx context.Context, p Policy, req FetchRequest) FetchRespo
 	if len(req.Body) > maxRequestBody {
 		return failed("bad_request", "request body too large")
 	}
-	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
+	limit := fetchTimeout
+	if t := time.Duration(req.TimeoutMs) * time.Millisecond; t > 0 && t < limit {
+		limit = t
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	target := req.URL
 	for hop := 0; ; hop++ {
@@ -155,7 +159,7 @@ func failure(err error) FetchResponse {
 	case errors.Is(err, netguard.ErrNonPublic):
 		return failed("private_address", err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
-		return failed("timeout", "no answer within 10 s")
+		return failed("timeout", "no answer in time")
 	}
 	return failed("network", err.Error())
 }

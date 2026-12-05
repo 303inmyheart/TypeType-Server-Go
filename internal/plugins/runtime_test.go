@@ -2,6 +2,8 @@ package plugins
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -148,5 +150,36 @@ func TestVideoValidation(t *testing.T) {
 	}
 	if _, err := get("evilmedia"); err == nil || !strings.Contains(err.Error(), "host evil.example.net is not in network.media") {
 		t.Fatalf("evilmedia: %v", err)
+	}
+}
+
+func TestFetchAllRunsTogetherAndDropsSlowSources(t *testing.T) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		d, _ := time.ParseDuration(strings.TrimPrefix(r.URL.Path, "/"))
+		time.Sleep(d)
+		w.Write([]byte(r.URL.Path[1:]))
+	}))
+	defer ts.Close()
+	rt := testRuntime(Limits{})
+	rt.env.fetch = testFetcher(ts)
+	m := loadFixture(t, rt, "good", nil)
+	started := time.Now()
+	page, err := search(t, m, "fetchall https://api.example.org/400ms https://api.example.org/400ms https://api.example.org/3s https://evil.example.net/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, it := range page.Items {
+		got = append(got, strings.TrimPrefix(it.URL, "https://videos.example.org/w/"))
+	}
+	if strings.Join(got, " ") != "400ms 400ms error-timeout error-forbidden_host" {
+		t.Fatalf("items = %v", got)
+	}
+	if took := time.Since(started); took > 2*time.Second {
+		t.Fatalf("requests ran one after the other: %s", took)
+	}
+	many := "fetchall" + strings.Repeat(" https://api.example.org/0s", maxFetchBatch+1)
+	if page, err := search(t, m, many); err != nil || page.Items[0].URL != "https://videos.example.org/w/error-bad_request" {
+		t.Fatalf("too many = %+v %v", page, err)
 	}
 }

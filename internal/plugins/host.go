@@ -3,6 +3,7 @@ package plugins
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -24,6 +25,7 @@ const (
 	defaultKVTTL   = time.Hour
 	maxLogLine     = 500
 	logLinesPerMin = 30
+	maxFetchBatch  = 8
 	kvWritesPerMin = 600
 	hostNamespace  = "extism:host/user"
 )
@@ -52,6 +54,22 @@ func hostFunctions() []extism.HostFunction {
 				return failed("too_many_requests", "more than 24 requests in one call")
 			}
 			return s.m.env.fetch.do(ctx, s.m.policy, req)
+		}),
+		jsonHost("tt_http_fetch_all", func(ctx context.Context, s *callState, in []byte) any {
+			var reqs []FetchRequest
+			if json.Unmarshal(in, &reqs) != nil || len(reqs) == 0 || len(reqs) > maxFetchBatch {
+				return []FetchResponse{failed("bad_request", fmt.Sprintf("expected 1 to %d FetchRequests", maxFetchBatch))}
+			}
+			if s.fetches.Add(int32(len(reqs))) > maxFetchesPerCall {
+				return []FetchResponse{failed("too_many_requests", "more than 24 requests in one call")}
+			}
+			out := make([]FetchResponse, len(reqs))
+			var wg sync.WaitGroup
+			for i, req := range reqs {
+				wg.Go(func() { out[i] = s.m.env.fetch.do(ctx, s.m.policy, req) })
+			}
+			wg.Wait()
+			return out
 		}),
 		jsonHost("tt_kv_get", func(ctx context.Context, s *callState, in []byte) any {
 			var key string

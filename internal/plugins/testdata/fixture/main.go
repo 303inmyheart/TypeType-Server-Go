@@ -14,6 +14,9 @@ var flavour = "good"
 //go:wasmimport extism:host/user tt_http_fetch
 func ttHTTPFetch(uint64) uint64
 
+//go:wasmimport extism:host/user tt_http_fetch_all
+func ttHTTPFetchAll(uint64) uint64
+
 //go:wasmimport extism:host/user tt_kv_get
 func ttKVGet(uint64) uint64
 
@@ -109,6 +112,26 @@ func search() int32 {
 		var v string
 		json.Unmarshal(host(ttKVGet, "k"), &v)
 		return ok(map[string]any{"items": []any{item(v)}})
+	}
+	if urls, found := strings.CutPrefix(req.Query, "fetchall "); found {
+		var reqs []map[string]any
+		for _, u := range strings.Fields(urls) {
+			reqs = append(reqs, map[string]any{"url": u, "timeoutMs": 1000})
+		}
+		var res []struct {
+			Body  string
+			Error *struct{ Code string }
+		}
+		json.Unmarshal(host(ttHTTPFetchAll, reqs), &res)
+		var items []any
+		for _, r := range res {
+			if r.Error != nil {
+				items = append(items, item("error-"+r.Error.Code))
+			} else {
+				items = append(items, item(strings.TrimSpace(r.Body)))
+			}
+		}
+		return ok(map[string]any{"items": items})
 	}
 	if url, found := strings.CutPrefix(req.Query, "fetch "); found {
 		var res struct {
