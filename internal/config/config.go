@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -28,7 +29,21 @@ type Config struct {
 	DownloaderURL    string
 	YoutubeProxyURL  string
 	YoutubeTokenURL  string
+	Plugins          Plugins
 }
+
+// Plugins says where the server finds plugin indexes and keeps compiled plugins.
+type Plugins struct {
+	OfficialIndex  string
+	CommunityIndex string
+	CacheDir       string
+	ProxyURL       string
+}
+
+const (
+	officialPluginIndex  = "https://raw.githubusercontent.com/TypeType-Video/TypeType-Plugins/main/index/official.json"
+	communityPluginIndex = "https://raw.githubusercontent.com/TypeType-Video/TypeType-Plugins/main/index/community.json"
+)
 
 func Load() (*Config, error) {
 	c := &Config{
@@ -44,6 +59,12 @@ func Load() (*Config, error) {
 		DownloaderURL:    env("DOWNLOADER_SERVICE_URL", "http://typetype-downloader:18093"),
 		YoutubeProxyURL:  os.Getenv("YOUTUBE_OUTBOUND_PROXY_URL"),
 		YoutubeTokenURL:  os.Getenv("YOUTUBE_TOKEN_SERVICE_URL"),
+		Plugins: Plugins{
+			OfficialIndex:  env("PLUGINS_OFFICIAL_INDEX_URL", officialPluginIndex),
+			CommunityIndex: env("PLUGINS_COMMUNITY_INDEX_URL", communityPluginIndex),
+			CacheDir:       env("PLUGINS_CACHE_DIR", filepath.Join(os.TempDir(), "typetype-plugins")),
+			ProxyURL:       os.Getenv("PLUGINS_OUTBOUND_PROXY_URL"),
+		},
 	}
 	if c.InstanceID == "" {
 		c.InstanceID = "typetype"

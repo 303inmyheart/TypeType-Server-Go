@@ -8,6 +8,7 @@ import (
 	"time"
 	"typetype.dev/server/internal/bilibili"
 	"typetype.dev/server/internal/niconico"
+	"typetype.dev/server/internal/plugins"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -64,6 +65,8 @@ type Server struct {
 	dl               *downloader
 	features         features
 	zones            zones
+	plugins          *plugins.Manager
+	pluginHTTP       *http.Client
 }
 
 type zones struct {
@@ -92,6 +95,7 @@ func New(cfg *config.Config, db *pgxpool.Pool, c *cache.Cache, log *slog.Logger)
 	srv.feeds = newFeeds(srv)
 	srv.warm = newWarmup(srv)
 	srv.startMirrorWatch()
+	srv.startPlugins()
 	srv.startHomeWarm()
 	srv.startBiliRefresh()
 	srv.startAcceptance()

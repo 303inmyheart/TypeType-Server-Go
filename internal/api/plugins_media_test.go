@@ -1,0 +1,65 @@
+package api
+
+import (
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+
+	"typetype.dev/server/internal/config"
+	"typetype.dev/server/internal/plugins"
+)
+
+func pluginTestServer() *Server {
+	s := &Server{Cfg: &config.Config{JWTSecret: "test"}}
+	s.plugins = plugins.NewManager(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), plugins.Options{MediaKey: []byte("k")})
+	return s
+}
+
+func TestMediaLinkKeepsRelativeURIsUnderTheSignedDirectory(t *testing.T) {
+	s := pluginTestServer()
+	link := s.mediaLink("dev.example.peertube", "https://cdn.example.org/hls/abc/master.m3u8?token=1")
+	tok, tail, _ := strings.Cut(strings.TrimPrefix(link, "/plugins/media/"), "/")
+	if tail != "master.m3u8?token=1" {
+		t.Fatalf("tail = %q", tail)
+	}
+	id, base, ok := s.plugins.VerifyMedia(tok)
+	if !ok || id != "dev.example.peertube" || base != "https://cdn.example.org/hls/abc/" {
+		t.Fatalf("token = %q %q %v", id, base, ok)
+	}
+	if s.mediaLink("dev.example.peertube", "http://cdn.example.org/a.mp4") != "" {
+		t.Fatal("plain http must not be linked")
+	}
+}
+
+func TestRewriteManifestProxiesAbsoluteURIs(t *testing.T) {
+	s := pluginTestServer()
+	hls := strings.Join([]string{
+		"#EXTM3U",
+		`#EXT-X-MAP:URI="https://cdn.example.org/v/init.mp4",BYTERANGE="100@0"`,
+		`#EXT-X-MEDIA:TYPE=AUDIO,URI="audio.m3u8"`,
+		"#EXTINF:4.0,",
+		"https://other.example.net/seg-1.mp4",
+		"seg-2.mp4",
+		"http://cdn.example.org/plain.mp4",
+	}, "\n")
+	out := strings.Split(s.rewriteManifest("p.example.one", "hls", hls), "\n")
+	if !strings.HasPrefix(out[1], `#EXT-X-MAP:URI="/plugins/media/`) || !strings.HasSuffix(out[1], `/init.mp4",BYTERANGE="100@0"`) {
+		t.Fatalf("map = %q", out[1])
+	}
+	if out[2] != `#EXT-X-MEDIA:TYPE=AUDIO,URI="audio.m3u8"` || out[5] != "seg-2.mp4" {
+		t.Fatalf("relative URIs must stay: %q %q", out[2], out[5])
+	}
+	if !strings.HasPrefix(out[4], "/plugins/media/") || !strings.HasSuffix(out[4], "/seg-1.mp4") {
+		t.Fatalf("absolute segment = %q", out[4])
+	}
+	if out[6] != "" {
+		t.Fatalf("plain http segment must be dropped: %q", out[6])
+	}
+	dash := `<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><BaseURL>https://cdn.example.org/v/</BaseURL>` +
+		`<SegmentTemplate media="https://cdn.example.org/v/$Number$.m4s?a=1&amp;b=2"/></MPD>`
+	got := s.rewriteManifest("p.example.one", "dash", dash)
+	if strings.Contains(got, "https://cdn.example.org") || !strings.Contains(got, `?a=1&amp;b=2"`) || !strings.Contains(got, "<BaseURL>/plugins/media/") {
+		t.Fatalf("dash = %s", got)
+	}
+}
