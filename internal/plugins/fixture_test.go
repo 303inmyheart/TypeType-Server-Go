@@ -34,7 +34,7 @@ func fixture(t testing.TB, flavour string) []byte {
 	t.Helper()
 	v, _ := fixtureOnce.LoadOrStore(flavour, sync.OnceValues(func() ([]byte, error) {
 		out := filepath.Join(fixtureDir, flavour+".wasm")
-		cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildmode=c-shared",
+		cmd := exec.Command(filepath.Join(runtime.GOROOT(), "bin", "go"), "build", "-buildvcs=false", "-buildmode=c-shared",
 			"-ldflags", "-X main.flavour="+flavour, "-o", out, ".")
 		cmd.Dir = filepath.Join("testdata", "fixture")
 		cmd.Env = append(os.Environ(), "GOOS=wasip1", "GOARCH=wasm")
