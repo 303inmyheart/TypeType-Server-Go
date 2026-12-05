@@ -16,6 +16,7 @@ import (
 )
 
 const usage = `usage:
+  typetype-plugin protocol
   typetype-plugin validate [flags] plugin.wasm
   typetype-plugin test [flags] plugin.wasm
   typetype-plugin run [flags] plugin.wasm search <query> [page]
@@ -39,6 +40,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return errors.New("missing command")
+	}
+	if args[0] == "protocol" {
+		plugins.Reference(stdout)
+		return nil
 	}
 	fs := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
