@@ -90,6 +90,9 @@ func (m *Manager) SetEnabled(ctx context.Context, id string, enabled bool) error
 		m.unregister(id)
 		return m.st.setState(ctx, id, false, r.Quarantine, r.LastError)
 	}
+	if err := m.checkLinks(id, r.Policy); err != nil {
+		return err
+	}
 	if err := m.activate(ctx, r, r.Current.wasm); err != nil {
 		m.fail(id, err.Error())
 		return err

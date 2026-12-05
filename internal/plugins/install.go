@@ -117,6 +117,9 @@ func (m *Manager) commit(ctx context.Context, r *record, approve *Policy, versio
 	if mod.ref.ID != r.ID || mod.ref.Version != version {
 		return fmt.Errorf("the file is %s %s, the index says %s %s", mod.ref.ID, mod.ref.Version, r.ID, version)
 	}
+	if err := m.checkLinks(r.ID, mod.policy); err != nil {
+		return err
+	}
 	if !r.Policy.Covers(mod.policy) {
 		if approve == nil || !approve.Covers(mod.policy) {
 			return &ApprovalError{Policy: mod.policy}

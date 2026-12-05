@@ -18,12 +18,16 @@ type approveBody struct {
 // pluginAdminError tells the admin exactly what went wrong; only admins ever see these details.
 func pluginAdminError(w http.ResponseWriter, r *http.Request, err error) {
 	var approval *plugins.ApprovalError
+	var taken *plugins.HostTakenError
 	switch {
 	case err == nil:
 		httpx.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 	case errors.As(err, &approval):
 		httpx.JSON(w, http.StatusConflict, map[string]any{"error": "plugin_approval_required", "code": "plugin_approval_required",
 			"policy": approval.Policy, "requestId": httpx.RequestID(r.Context())})
+	case errors.As(err, &taken):
+		httpx.JSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "plugin_host_taken", "host": taken.Host,
+			"plugin": taken.Plugin, "requestId": httpx.RequestID(r.Context())})
 	case errors.Is(err, plugins.ErrNotFound):
 		httpx.Error(w, r, http.StatusNotFound, err.Error(), "plugin_not_installed")
 	case errors.Is(err, plugins.ErrNeedsAcknowledge):
