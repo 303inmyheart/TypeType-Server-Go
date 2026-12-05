@@ -77,7 +77,11 @@ func (m *Manager) fromIndex(ctx context.Context, id string, current *record, app
 		prev := current.Current
 		r.Previous = &prev
 	}
-	return m.commit(ctx, r, approve, rel.Version)
+	if err := m.commit(ctx, r, approve, rel.Version); err != nil {
+		return err
+	}
+	m.storeIcon(ctx, id, e)
+	return nil
 }
 
 // InstallLocal puts an uploaded plugin in service, for authors testing their own build.

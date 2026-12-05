@@ -720,3 +720,4 @@ CREATE TABLE IF NOT EXISTS plugin_system (
     enabled BOOLEAN NOT NULL,
     changed_at BIGINT NOT NULL
 );
+ALTER TABLE plugins ADD COLUMN IF NOT EXISTS icon BYTEA NULL;

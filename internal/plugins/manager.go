@@ -41,6 +41,7 @@ type Manager struct {
 	byID  map[string]*Plugin
 	bySvc map[int]*Plugin
 	fails map[string]string
+	icons map[int]string
 	ready chan struct{}
 }
 
@@ -66,6 +67,7 @@ func (m *Manager) Start(ctx context.Context, official, community string) {
 		if err := m.st.seedSources(ctx, official, community); err != nil {
 			m.log.Warn("plugin_sources", "err", err)
 		}
+		m.loadIcons(ctx)
 		on, err := m.st.systemOn(ctx)
 		if err != nil {
 			m.log.Warn("plugin_system", "err", err)

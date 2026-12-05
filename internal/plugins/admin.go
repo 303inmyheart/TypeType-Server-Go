@@ -23,6 +23,7 @@ type Installed struct {
 	LastError   string         `json:"lastError"`
 	LoadError   string         `json:"loadError,omitempty"`
 	Status      *Status        `json:"status"`
+	Icon        string         `json:"icon,omitempty"`
 	InstalledAt int64          `json:"installedAt"`
 	UpdatedAt   int64          `json:"updatedAt"`
 }
@@ -37,6 +38,7 @@ func (m *Manager) Installed(ctx context.Context) ([]Installed, error) {
 		in := Installed{ID: r.ID, ServiceID: r.ServiceID, Tier: r.Tier, Repository: r.Repository, Current: r.Current,
 			Previous: r.Previous, Attested: r.Attested, Enabled: r.Enabled, Quarantined: r.Quarantine, Settings: r.Settings,
 			Approved: r.Policy, LastError: r.LastError, InstalledAt: r.Installed, UpdatedAt: r.Updated}
+		in.Icon = IconPath(r.ServiceID, m.IconVersion(r.ServiceID))
 		m.mu.RLock()
 		in.LoadError = m.fails[r.ID]
 		p := m.byID[r.ID]
@@ -55,6 +57,7 @@ func (m *Manager) Installed(ctx context.Context) ([]Installed, error) {
 type CatalogEntry struct {
 	Entry
 	Installed string `json:"installedVersion,omitempty"`
+	IconData  string `json:"iconData,omitempty"`
 }
 
 func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []SourceProblem, error) {
@@ -81,6 +84,7 @@ func (m *Manager) Catalog(ctx context.Context, q string) ([]CatalogEntry, []Sour
 	for _, e := range entries {
 		out = append(out, CatalogEntry{Entry: e, Installed: versions[e.ID]})
 	}
+	m.inlineIcons(ctx, out)
 	return out, problems, nil
 }
 
@@ -119,7 +123,11 @@ func (m *Manager) Uninstall(ctx context.Context, id string) error {
 	m.mu.Lock()
 	delete(m.fails, id)
 	m.mu.Unlock()
-	return m.st.remove(ctx, id)
+	if err := m.st.remove(ctx, id); err != nil {
+		return err
+	}
+	m.loadIcons(ctx)
+	return nil
 }
 
 // SetSettings applies new settings; settings that widen the network policy need the admin's approval.

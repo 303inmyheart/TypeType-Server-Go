@@ -14,6 +14,7 @@ import (
 
 func (s *Server) pluginRoutes(rt *Router) {
 	rt.Handle("GET", "/services", s.services)
+	rt.Handle("GET", "/plugins/icons/{serviceId}", s.pluginIcon)
 	rt.Handle("GET", "/streams/plugin", s.zones.streams.Limit(nil, s.pluginStream))
 	s.pluginMediaRoutes(rt)
 	s.pluginAdminRoutes(rt)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"net/http"
+	"strconv"
 	"time"
 
 	"typetype.dev/server/internal/config"
@@ -48,6 +49,7 @@ type serviceInfo struct {
 	Version      string   `json:"version,omitempty"`
 	Capabilities []string `json:"capabilities"`
 	URLHosts     []string `json:"urlHosts,omitempty"`
+	Icon         string   `json:"icon,omitempty"`
 	Available    bool     `json:"available"`
 }
 
@@ -62,9 +64,29 @@ func (s *Server) services(w http.ResponseWriter, r *http.Request) {
 	for _, p := range s.plugins.Active() {
 		m, st := p.Manifest(), p.Status()
 		out = append(out, serviceInfo{ID: p.ServiceID, Name: m.Name, Kind: "plugin", PluginID: m.ID, Version: m.Version,
-			Capabilities: m.Capabilities, URLHosts: p.Policy().URLs, Available: st.Breaker == plugins.CircuitClosed || st.Breaker == plugins.CircuitHalfOpen})
+			Capabilities: m.Capabilities, URLHosts: p.Policy().URLs, Icon: plugins.IconPath(p.ServiceID, s.plugins.IconVersion(p.ServiceID)),
+			Available: st.Breaker == plugins.CircuitClosed || st.Breaker == plugins.CircuitHalfOpen})
 	}
 	httpx.JSON(w, http.StatusOK, out)
+}
+
+// pluginIcon serves the icon stored with an installed plugin. The server checked it is a small square PNG when it was
+// installed; nosniff keeps a browser from reading it as anything else.
+func (s *Server) pluginIcon(w http.ResponseWriter, r *http.Request) {
+	sid, err := strconv.Atoi(r.PathValue("serviceId"))
+	if err != nil || sid < plugins.FirstServiceID {
+		httpx.Error(w, r, http.StatusNotFound, "No such icon", "not_found")
+		return
+	}
+	b, err := s.plugins.Icon(r.Context(), sid)
+	if err != nil || b == nil {
+		httpx.Error(w, r, http.StatusNotFound, "No such icon", "not_found")
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Write(b)
 }
 
 // media turns a URL a plugin returned into a link through this server's plugin media proxy.

@@ -38,6 +38,7 @@ type Entry struct {
 	License     string    `json:"license"`
 	Homepage    string    `json:"homepage,omitempty"`
 	Link        string    `json:"link,omitempty"`
+	Icon        *Icon     `json:"icon,omitempty"`
 	Versions    []Release `json:"versions,omitempty"`
 	Tier        string    `json:"tier"`
 	Source      string    `json:"source"`
@@ -74,10 +75,11 @@ type catalog struct {
 	client *http.Client
 	mu     sync.Mutex
 	cache  map[string]cachedIndex
+	icons  map[string][]byte
 }
 
 func newCatalog() *catalog {
-	return &catalog{client: &http.Client{Timeout: 15 * time.Second}, cache: map[string]cachedIndex{}}
+	return &catalog{client: &http.Client{Timeout: 15 * time.Second}, cache: map[string]cachedIndex{}, icons: map[string][]byte{}}
 }
 
 // read returns a source's entries, marked with the source's tier: an index can never promote itself to official.
