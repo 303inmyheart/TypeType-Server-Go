@@ -77,6 +77,17 @@ func migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(7210593)"); err != nil {
 		return err
 	}
+	// A server that waited on the lock finds the schema its peer just applied; replaying the DDL while that peer
+	// already serves requests deadlocks against them.
+	var stated bool
+	if err := tx.QueryRow(ctx, "SELECT to_regclass('go_schema_state') IS NOT NULL").Scan(&stated); err != nil {
+		return err
+	}
+	if stated {
+		if err := tx.QueryRow(ctx, "SELECT digest FROM go_schema_state WHERE id = 1").Scan(&have); err == nil && have == schemaDigest {
+			return nil
+		}
+	}
 	before, after, _ := strings.Cut(migrationsSQL, canonicalizeMarker+";")
 	for i, batch := range []string{schemaSQL + "\n" + before, "", after} {
 		if batch == "" {
