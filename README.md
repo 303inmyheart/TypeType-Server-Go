@@ -55,7 +55,7 @@ Requirements:
 ```sh
 go build -o bin/typetype-server ./cmd/typetype-server
 DATABASE_URL=jdbc:postgresql://127.0.0.1:5432/typetype DRAGONFLY_URL=redis://127.0.0.1:6379 \
-  JWT_SECRET=change-me bin/typetype-server
+  JWT_SECRET=change-me ALLOWED_ORIGINS=http://localhost:5173 bin/typetype-server
 ```
 
 The server listens on `http://localhost:8080` by default. The container image builds with `docker build .`.
