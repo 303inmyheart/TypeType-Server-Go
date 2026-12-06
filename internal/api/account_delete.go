@@ -106,6 +106,12 @@ func (a *activity) forget(users []string) {
 	defer a.mu.Unlock()
 	for _, u := range users {
 		delete(a.presence, u)
+		delete(a.presenceOwners, u)
+		for key := range a.playbacks {
+			if strings.HasPrefix(key, u+"|") {
+				delete(a.playbacks, key)
+			}
+		}
 		for k, v := range a.sessions {
 			if v.UserID == u {
 				delete(a.sessions, k)

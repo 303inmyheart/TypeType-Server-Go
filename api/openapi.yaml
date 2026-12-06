@@ -91,6 +91,11 @@ paths:
   /videos/titles: { $ref: ./openapi/paths/video-titles.yaml#/VideoTitles }
   /presence/keys: { $ref: ./openapi/paths/presence.yaml#/PresenceKeys }
   /presence/keys/{id}: { $ref: ./openapi/paths/presence.yaml#/PresenceKeyRoute }
+  /presence/identity: { $ref: ./openapi/paths/presence.yaml#/PresenceIdentity }
+  /presence/history: { $ref: ./openapi/paths/presence.yaml#/PresenceHistory }
+  /sessions/playback/start: { $ref: ./openapi/paths/session-playback.yaml#/PlaybackStart }
+  /sessions/playback/progress: { $ref: ./openapi/paths/session-playback.yaml#/PlaybackProgress }
+  /sessions/playback/stop: { $ref: ./openapi/paths/session-playback.yaml#/PlaybackStop }
   /presence/now-playing: { $ref: ./openapi/paths/presence.yaml#/PresenceNowPlaying }
   /backup/typetype: { $ref: ./openapi/paths/user-backup.yaml#/TypeTypeBackup }
   /restore/typetype: { $ref: ./openapi/paths/user-backup.yaml#/TypeTypeRestore }

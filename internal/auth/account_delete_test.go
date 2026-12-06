@@ -56,17 +56,22 @@ func TestDeleteAccountRemovesEveryProfile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	users := []struct{ id, role string }{{"del-owner", "user"}, {"del-kid", "user"}, {"del-other", "user"}}
+	nonce := UUID()
+	owner, kid, other := "del-owner-"+nonce, "del-kid-"+nonce, "del-other-"+nonce
+	users := []struct{ id, role string }{{owner, "user"}, {kid, "user"}, {other, "user"}}
 	t.Cleanup(func() {
 		for _, u := range users {
+			for _, table := range []string{"search_history", "presence_keys", "sessions"} {
+				pool.Exec(ctx, "DELETE FROM "+table+" WHERE user_id = $1", u.id)
+			}
 			pool.Exec(ctx, "DELETE FROM users WHERE id = $1", u.id)
 			pool.Exec(ctx, "DELETE FROM profile_accounts WHERE owner_user_id = $1", u.id)
 		}
 	})
 	// The profiles go in first: db.Open in another test package gives every user without one a default profile.
-	for _, id := range []string{"del-owner", "del-kid"} {
-		exec("INSERT INTO profile_accounts (profile_id, owner_user_id, display_name, is_default, last_used_at, created_at, updated_at) VALUES ($1, 'del-owner', $1, $1 = 'del-owner', 0, 0, 0) "+
-			"ON CONFLICT (profile_id) DO UPDATE SET owner_user_id = EXCLUDED.owner_user_id", id)
+	for _, id := range []string{owner, kid} {
+		exec("INSERT INTO profile_accounts (profile_id, owner_user_id, display_name, is_default, last_used_at, created_at, updated_at) VALUES ($1, $2, $1, $1 = $2, 0, 0, 0) "+
+			"ON CONFLICT (profile_id) DO UPDATE SET owner_user_id = EXCLUDED.owner_user_id", id, owner)
 	}
 	for _, u := range users {
 		exec("INSERT INTO users (id, email, password_hash, name, role, created_at, updated_at) VALUES ($1, $1 || '@test', '', $1, $2, 0, 0)", u.id, u.role)
@@ -75,28 +80,28 @@ func TestDeleteAccountRemovesEveryProfile(t *testing.T) {
 		exec("INSERT INTO sessions (id, user_id, token, expires_at) VALUES ($1 || '-session', $1, $1 || '-t', 0)", u.id)
 	}
 	p := &Profiles{db: pool}
-	gone, err := p.DeleteAccount(ctx, "del-owner")
+	gone, err := p.DeleteAccount(ctx, owner)
 	if err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(gone.UserIDs)
 	slices.Sort(gone.SessionIDs)
-	if !slices.Equal(gone.UserIDs, []string{"del-kid", "del-owner"}) ||
-		!slices.Equal(gone.SessionIDs, []string{"del-kid-session", "del-owner-session"}) {
+	if !slices.Equal(gone.UserIDs, []string{kid, owner}) ||
+		!slices.Equal(gone.SessionIDs, []string{kid + "-session", owner + "-session"}) {
 		t.Fatalf("deleted %+v", gone)
 	}
 	for _, q := range []string{"users WHERE id", "search_history WHERE user_id", "presence_keys WHERE user_id", "sessions WHERE user_id",
 		"profile_accounts WHERE owner_user_id"} {
 		var n int
-		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+q+" IN ('del-owner', 'del-kid')").Scan(&n); err != nil || n != 0 {
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+q+" = ANY($1)", []string{owner, kid}).Scan(&n); err != nil || n != 0 {
 			t.Errorf("%s: %d rows left, %v", q, n, err)
 		}
 	}
 	var kept int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM search_history WHERE user_id = 'del-other'").Scan(&kept); err != nil || kept != 1 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM search_history WHERE user_id = $1", other).Scan(&kept); err != nil || kept != 1 {
 		t.Errorf("another account lost its rows: %d, %v", kept, err)
 	}
-	if _, err := p.DeleteAccount(ctx, "del-owner"); err != ErrAccountNotFound {
+	if _, err := p.DeleteAccount(ctx, owner); err != ErrAccountNotFound {
 		t.Errorf("second deletion: %v", err)
 	}
 }

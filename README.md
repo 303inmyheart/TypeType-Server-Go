@@ -45,6 +45,16 @@ download execution in [TypeType-Downloader](https://github.com/TypeType-Video/Ty
 The server answers the contract of [TypeType-Server](https://github.com/TypeType-Video/TypeType-Server); its OpenAPI
 files are vendored under [`api/`](api/) and every route of the Kotlin server is in the router.
 
+## Companion API
+
+The Go `dev` branch includes read-only companion extensions for stable instance/account
+identity, channel IDs/URLs, live status and playback speed. Saved watch history is
+available only with an **explicit, separately revocable `history:read` grant**;
+existing presence keys retain their original permissions. See
+[authentication, migration, API examples and client follow-up](docs/companion-api.md).
+The additions are documented in the vendored OpenAPI contract. Live playback must
+still be reported by the player; reading a stream list is not proof of watching it.
+
 ## Development
 
 Requirements:

@@ -664,3 +664,9 @@ CREATE TABLE IF NOT EXISTS twitch_live_channel_preferences (
     updated_at BIGINT NOT NULL,
     CONSTRAINT pk_twitch_live_channel_preferences PRIMARY KEY (user_id, channel_login)
 );
+
+-- Go-only database identity, independent of hostnames, tokens and generic push labels.
+CREATE TABLE IF NOT EXISTS go_instance_identity (
+    id INT PRIMARY KEY CHECK (id = 1),
+    instance_id TEXT NOT NULL
+);

@@ -1,0 +1,46 @@
+name: Go API checks
+on:
+  push:
+    branches: [dev, companion-presence-api]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: typetype_test
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U postgres'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['127.0.0.1:6379:6379']
+        options: >-
+          --health-cmd 'redis-cli ping'
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres@127.0.0.1:5432/typetype_test?sslmode=disable
+      TEST_DRAGONFLY_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          cache: true
+      - name: Vet and race tests, including database migrations and permissions
+        run: |
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Static builds for amd64 and arm64
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /tmp/typetype-server-amd64 ./cmd/typetype-server
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o /tmp/typetype-server-arm64 ./cmd/typetype-server

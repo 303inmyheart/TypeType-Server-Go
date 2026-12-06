@@ -1,0 +1,85 @@
+PlaybackStart:
+  post:
+    tags: [playback]
+    summary: Report actual playback, including live content
+    description: >-
+      Uses the player's normal login token, never a presence key. Report actual
+      playback rather than stream extraction or browsing. This request alone does
+      not create a watch-history record. Presence requires an owned presence key;
+      admin session tracking can remain disabled. New metadata fields are optional.
+    security: [{ bearerAuth: [] }]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: '#/PlaybackRequest' }
+              - type: object
+                required: [videoUrl, title]
+    responses:
+      '204': { description: Playback accepted. }
+      '400': { $ref: ../components/common.yaml#/JsonError }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+
+PlaybackProgress:
+  post:
+    tags: [playback]
+    summary: Refresh the playing position, pause status and optional metadata
+    description: >-
+      Send at least every 15 to 30 seconds with the same clientName/deviceId.
+      Omitted channel, live and speed metadata is retained only for the same
+      device and video within the two-minute presence TTL. A different video
+      resets metadata. Omitted isLive/playbackSpeed starts as null (unknown),
+      not false/1. Playback positions and durations are milliseconds.
+    security: [{ bearerAuth: [] }]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/PlaybackRequest' }
+    responses:
+      '204': { description: Playback accepted. }
+      '400': { $ref: ../components/common.yaml#/JsonError }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+
+PlaybackStop:
+  post:
+    tags: [playback]
+    summary: Clear the reporting device's playback
+    description: A stop from another device does not clear the current device's presence.
+    security: [{ bearerAuth: [] }]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/DeviceRequest' }
+    responses:
+      '204': { description: Stop accepted. }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+
+DeviceRequest:
+  type: object
+  properties:
+    clientName: { type: string, nullable: true }
+    clientVersion: { type: string, nullable: true }
+    deviceId: { type: string, nullable: true }
+    deviceName: { type: string, nullable: true }
+    deviceType: { type: string, nullable: true }
+
+PlaybackRequest:
+  allOf:
+    - { $ref: '#/DeviceRequest' }
+    - type: object
+      properties:
+        videoUrl: { type: string }
+        title: { type: string }
+        thumbnail: { type: string, nullable: true }
+        channelName: { type: string, nullable: true }
+        channelUrl: { type: string, nullable: true, maxLength: 2000, description: Absolute HTTP(S) URL without userinfo; query and fragment are discarded. }
+        channelId: { type: string, nullable: true, maxLength: 200, description: Provider-native ID if known; never substitute a display name. }
+        isLive: { type: boolean, nullable: true }
+        playbackSpeed: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, maximum: 16 }
+        positionMs: { type: integer, format: int64, minimum: 0, default: 0 }
+        durationMs: { type: integer, format: int64, nullable: true, minimum: 0 }
+        paused: { type: boolean, default: false }

@@ -721,3 +721,9 @@ CREATE TABLE IF NOT EXISTS plugin_system (
     changed_at BIGINT NOT NULL
 );
 ALTER TABLE plugins ADD COLUMN IF NOT EXISTS icon BYTEA NULL;
+
+-- Existing keys remain presence-only until their owner grants history explicitly.
+ALTER TABLE presence_keys ADD COLUMN IF NOT EXISTS history_read BOOLEAN NOT NULL DEFAULT FALSE;
+INSERT INTO go_instance_identity (id, instance_id) VALUES (1, gen_random_uuid()::text)
+ON CONFLICT (id) DO NOTHING;
+CREATE INDEX IF NOT EXISTS idx_history_presence_channel ON history (user_id, url, watched_at DESC, id DESC) WHERE channel_url <> '';

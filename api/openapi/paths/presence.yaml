@@ -1,8 +1,8 @@
 PresenceKeys:
   post:
     tags: [user-data]
-    summary: Create a presence-only access key
-    description: The returned token is displayed once and grants only the presence:read scope.
+    summary: Create a read-only companion access key
+    description: The token is displayed once. Omitted scopes grant only presence:read; history:read requires an explicit owner opt-in.
     security: [{ bearerAuth: [] }]
     requestBody:
       required: true
@@ -35,6 +35,35 @@ PresenceKeys:
       '403': { $ref: ../components/common.yaml#/JsonError }
 
 PresenceKeyRoute:
+  put:
+    tags: [user-data]
+    summary: Explicitly grant or revoke history access for an owned key
+    description: Requires the owner's normal login token. A presence key cannot change its own grants. No new token is generated.
+    security: [{ bearerAuth: [] }]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [scopes]
+            properties:
+              scopes: { $ref: '#/PresenceScopes' }
+    responses:
+      '200':
+        description: Updated key metadata, without token material.
+        content:
+          application/json:
+            schema: { $ref: '#/PresenceKey' }
+      '400': { $ref: ../components/common.yaml#/JsonError }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+      '403': { $ref: ../components/common.yaml#/JsonError }
+      '404': { $ref: ../components/common.yaml#/JsonError }
   delete:
     tags: [user-data]
     summary: Revoke a presence access key
@@ -69,6 +98,7 @@ PresenceKeyName:
   required: [name]
   properties:
     name: { type: string, minLength: 1, maxLength: 50 }
+    scopes: { $ref: '#/PresenceScopes' }
 
 PresenceKeyCreated:
   type: object
@@ -79,12 +109,13 @@ PresenceKeyCreated:
 
 PresenceKey:
   type: object
-  required: [id, name, tokenPrefix, scope, createdAt]
+  required: [id, name, tokenPrefix, scope, scopes, createdAt]
   properties:
     id: { type: string, format: uuid }
     name: { type: string }
     tokenPrefix: { type: string }
-    scope: { type: string, enum: [presence:read] }
+    scope: { type: string, enum: [presence:read], description: Legacy base scope; use scopes for all grants. }
+    scopes: { $ref: '#/PresenceScopes' }
     createdAt: { type: integer, format: int64 }
     lastUsedAt: { type: integer, format: int64, nullable: true }
 
@@ -96,6 +127,10 @@ PresenceMedia:
     title: { type: string }
     thumbnail: { type: string, nullable: true }
     channelName: { type: string, nullable: true }
+    channelUrl: { type: string, nullable: true, description: Canonical channel URL; queries and fragments are removed. }
+    channelId: { type: string, nullable: true, description: Provider-native ID when reported or obtainable from an unambiguous channel URL. Handles and Twitch logins are not treated as immutable IDs. }
+    isLive: { type: boolean, nullable: true, description: Client-reported live status; null means unknown. }
+    playbackSpeed: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, maximum: 16, description: Client-reported speed multiplier; null means unknown. }
     positionMs: { type: integer, format: int64, minimum: 0 }
     durationMs: { type: integer, format: int64, minimum: 0, nullable: true }
     paused: { type: boolean }
@@ -103,9 +138,93 @@ PresenceMedia:
 
 PresenceResponse:
   type: object
-  required: [active, retryAfterMs, serverTimeMs]
+  required: [active, retryAfterMs, serverTimeMs, instanceId, accountId]
   properties:
     active: { type: boolean }
     nowPlaying: { $ref: '#/PresenceMedia' }
     retryAfterMs: { type: integer, format: int64, minimum: 0 }
     serverTimeMs: { type: integer, format: int64 }
+    instanceId: { type: string, format: uuid, description: Persistent database identity, independent of hostnames and key rotation. }
+    accountId: { type: string, description: Exact user/profile ID owning the key. Compare together with instanceId. }
+
+PresenceScopes:
+  type: array
+  minItems: 1
+  default: [presence:read]
+  description: Must contain presence:read; history:read is optional and grants access to all saved watch history for this account/profile.
+  items: { type: string, enum: ['presence:read', 'history:read'] }
+
+PresenceIdentity:
+  get:
+    tags: [user-data]
+    summary: Identify the instance and account/profile owning a presence key
+    description: Requires presence:read. Does not expose names, email addresses or login credentials. All responses are no-store.
+    security: [{ bearerAuth: [] }]
+    responses:
+      '200':
+        description: Stable identity and the key's current grants.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [instanceId, accountId, scopes]
+              properties:
+                instanceId: { type: string, format: uuid }
+                accountId: { type: string }
+                scopes: { $ref: '#/PresenceScopes' }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+
+PresenceHistory:
+  get:
+    tags: [user-data]
+    summary: Read the saved watch history with an explicitly authorized presence key
+    description: >-
+      Requires history:read. Existing keys do not receive it automatically. Follow nextCursor
+      until null to read every stored record. Pages use watchedAt/id keyset ordering and keep
+      the first page's upper timestamp bound. Concurrent deletion and backdated imports are
+      not an immutable snapshot. The endpoint never fetches provider data or writes history.
+      All responses are no-store. History duration/progress are seconds; watchedAt is Unix milliseconds.
+    security: [{ bearerAuth: [] }]
+    parameters:
+      - name: limit
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 1000, default: 100 }
+      - name: cursor
+        in: query
+        description: Opaque cursor from the preceding response, bound to this account/profile.
+        schema: { type: string, maxLength: 4096 }
+    responses:
+      '200':
+        description: A bounded page; empty history has items [] and nextCursor null.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, nextCursor, snapshotAt, instanceId, accountId]
+              properties:
+                items:
+                  type: array
+                  items: { $ref: '#/PresenceHistoryItem' }
+                nextCursor: { type: string, nullable: true }
+                snapshotAt: { type: integer, format: int64 }
+                instanceId: { type: string, format: uuid }
+                accountId: { type: string }
+      '400': { $ref: ../components/common.yaml#/JsonError }
+      '401': { $ref: ../components/common.yaml#/JsonError }
+      '403': { $ref: ../components/common.yaml#/JsonError }
+
+PresenceHistoryItem:
+  type: object
+  required: [id, url, title, thumbnail, channelName, channelUrl, duration, progress, watchedAt]
+  properties:
+    id: { type: string }
+    url: { type: string }
+    title: { type: string }
+    thumbnail: { type: string }
+    channelName: { type: string }
+    channelUrl: { type: string }
+    channelId: { type: string, nullable: true }
+    channelAvatar: { type: string }
+    duration: { type: integer, format: int64, description: Seconds. }
+    progress: { type: integer, format: int64, description: Seconds; includes the greater saved progress position. }
+    watchedAt: { type: integer, format: int64, description: Unix milliseconds; not proof of completed viewing. }
